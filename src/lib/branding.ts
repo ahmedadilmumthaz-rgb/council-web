@@ -9,5 +9,6 @@ export const defaultBranding: SiteBranding = {
   hours: { en: '', dv: '' },
   footerBlurb: { en: '', dv: '' },
   logo: null,
+  shareImage: null,
   colorScheme: { primary: '', secondary: '' },
 };

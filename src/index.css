@@ -13,6 +13,31 @@
     --font-heading: 'Plus Jakarta Sans';
     --font-body: 'Inter';
 
+    /* Built-in brand colours (RGB triplets). The admin colour scheme overrides
+       these on <html> at runtime via src/lib/colors.ts; removing the override
+       brings these defaults back. */
+    --color-primary-50: 239 246 248;
+    --color-primary-100: 215 233 239;
+    --color-primary-200: 176 212 224;
+    --color-primary-300: 125 183 202;
+    --color-primary-400: 75 151 177;
+    --color-primary-500: 47 125 153;
+    --color-primary-600: 37 100 128;
+    --color-primary-700: 31 81 104;
+    --color-primary-800: 27 67 86;
+    --color-primary-900: 19 47 61;
+    --color-primary-950: 12 31 42;
+    --color-accent-50: 253 246 233;
+    --color-accent-100: 250 233 195;
+    --color-accent-200: 245 213 134;
+    --color-accent-300: 238 185 72;
+    --color-accent-400: 230 163 39;
+    --color-accent-500: 217 143 28;
+    --color-accent-600: 185 111 20;
+    --color-accent-700: 146 82 20;
+    --color-accent-800: 116 64 23;
+    --color-accent-900: 77 42 16;
+
     /* Brand-kit scale/line-height overrides are set on <html> by src/lib/font.ts.
        Keeping the defaults here means removing an override restores the
        original design without a page reload. */

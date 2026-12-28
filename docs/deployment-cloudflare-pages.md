@@ -51,7 +51,8 @@ Files already prepared in the repository:
 | File | Purpose |
 | --- | --- |
 | `functions/api/[[path]].js` | Pages Function that proxies every `/api/*` request (method, headers, body, cookies) to `API_ORIGIN`. |
-| `public/_routes.json` | Copied into `dist/` by `vite build`; tells Pages to invoke the Function **only** for `/api/*`, so all other requests stay free static traffic. |
+| `functions/_middleware.js` | Rewrites `/` and `/index.html` so the site title, description and social-share tags reflect the current Site settings (crawlers do not run the app's JavaScript). Everything else passes through. |
+| `public/_routes.json` | Copied into `dist/` by `vite build`; tells Pages to invoke Functions only for `/api/*`, `/` and `/index.html`, so all other requests stay free static traffic. |
 
 ---
 
@@ -189,8 +190,11 @@ In the browser:
 4. Open a private draft's attachment URL while signed out and confirm `404`.
 
 In the Cloudflare dashboard → Pages project → **Functions → Invocation routes**,
-confirm the include rule is `/api/*` (from `dist/_routes.json`), so static files
-never invoke the Function.
+confirm the include rules are `/api/*`, `/` and `/index.html` (from
+`dist/_routes.json`), so static files under `/assets/*` never invoke a Function.
+Also check the page source (View Source, not Inspect) contains
+`<title>Your site name</title>` and `og:title` / `og:description` / `og:image`
+tags from the Site settings.
 
 ---
 

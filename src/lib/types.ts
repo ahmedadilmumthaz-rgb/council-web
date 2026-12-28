@@ -151,6 +151,7 @@ export interface SiteBranding {
   hours: BilingualText;
   footerBlurb: BilingualText;
   logo: SiteLogo | null;
+  shareImage: SiteLogo | null;
   colorScheme: {
     primary: string;
     secondary: string;

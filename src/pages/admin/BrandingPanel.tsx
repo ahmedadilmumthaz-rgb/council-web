@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RotateCcw, Save, Upload } from 'lucide-react';
 import { BilingualField, Field, inputClass } from '../../components/admin/Fields';
 import { adminApi, errorMessage } from '../../lib/api';
@@ -8,6 +8,9 @@ import type { SiteBranding, SiteSettings } from '../../lib/types';
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 const ACCEPT = '.png,.jpg,.jpeg,.webp,.svg';
 const VALID_NAME = /\.(png|jpe?g|webp|svg)$/i;
+const MAX_SHARE_BYTES = 5 * 1024 * 1024;
+const SHARE_ACCEPT = '.png,.jpg,.jpeg,.webp';
+const SHARE_VALID_NAME = /\.(png|jpe?g|webp)$/i;
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -24,12 +27,19 @@ export function BrandingPanel({
 }) {
   const { t } = useLang();
   const [form, setForm] = useState<SiteBranding>(branding);
+  // Settings load asynchronously; pick them up if the panel opened before they arrived.
+  useEffect(() => {
+    setForm(branding);
+  }, [branding]);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [logoBusy, setLogoBusy] = useState(false);
+  const [shareFile, setShareFile] = useState<File | null>(null);
+  const [shareBusy, setShareBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const shareInputRef = useRef<HTMLInputElement>(null);
 
   const set = <K extends keyof SiteBranding>(key: K, value: SiteBranding[K]) => {
     setNotice(null);
@@ -65,6 +75,64 @@ export function BrandingPanel({
       return;
     }
     setFile(picked);
+  };
+
+  const chooseShare = (picked: File | null) => {
+    setError(null);
+    setNotice(null);
+    if (!picked) {
+      setShareFile(null);
+      return;
+    }
+    if (!SHARE_VALID_NAME.test(picked.name)) {
+      setError('Share image must be a PNG, JPG or WEBP image.');
+      setShareFile(null);
+      if (shareInputRef.current) shareInputRef.current.value = '';
+      return;
+    }
+    if (picked.size > MAX_SHARE_BYTES) {
+      setError('Share image must be 5 MB or smaller.');
+      setShareFile(null);
+      if (shareInputRef.current) shareInputRef.current.value = '';
+      return;
+    }
+    setShareFile(picked);
+  };
+
+  const uploadShare = async () => {
+    if (!shareFile) return;
+    setShareBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const settings = await adminApi.branding.uploadShareImage(shareFile);
+      setForm(settings.branding);
+      onSettingsChanged(settings);
+      setShareFile(null);
+      if (shareInputRef.current) shareInputRef.current.value = '';
+      setNotice(t('admin.branding.saved'));
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setShareBusy(false);
+    }
+  };
+
+  const removeShare = async () => {
+    if (!window.confirm('Remove the link preview image?')) return;
+    setShareBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const settings = await adminApi.branding.removeShareImage();
+      setForm(settings.branding);
+      onSettingsChanged(settings);
+      setNotice(t('admin.branding.saved'));
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setShareBusy(false);
+    }
   };
 
   const save = async () => {
@@ -184,6 +252,73 @@ export function BrandingPanel({
               {t('admin.branding.removeLogo')}
             </button>
           )}
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-ink-100 bg-white p-5 shadow-card sm:p-6">
+        <h3 className="font-display text-base font-bold text-ink-900">Link preview</h3>
+        <p className="mt-1 text-sm text-ink-500">
+          Shown when the site link is shared on social media and messaging apps (WhatsApp, Messenger, Viber, X). Use a
+          PNG, JPG or WEBP image up to 5 MB, ideally 1200 × 630 px. If no share image is set, the site logo is used when
+          it is a PNG, JPG or WEBP. The preview title is the site name and the description is the tagline.
+        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-4">
+          <div className="flex h-24 w-40 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-ink-100 bg-sand-50">
+            {form.shareImage ? (
+              <img
+                src={form.shareImage.url}
+                alt={form.shareImage.name}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <span className="px-2 text-center text-[10px] font-semibold uppercase tracking-wide text-ink-400">
+                No share image
+              </span>
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-3 rounded-xl border border-ink-200 bg-white px-3 py-2.5 shadow-sm">
+              <button
+                type="button"
+                onClick={() => shareInputRef.current?.click()}
+                className="shrink-0 rounded-full bg-primary-50 px-4 py-1.5 text-sm font-semibold text-primary-700 transition-colors hover:bg-primary-100"
+              >
+                Choose image
+              </button>
+              <span className="min-w-0 flex-1 truncate text-sm text-ink-600" dir="ltr">
+                {shareFile ? `${shareFile.name} · ${formatBytes(shareFile.size)}` : 'No file selected'}
+              </span>
+            </div>
+            <input
+              ref={shareInputRef}
+              type="file"
+              accept={SHARE_ACCEPT}
+              onChange={(e) => chooseShare(e.target.files?.[0] ?? null)}
+              className="sr-only"
+            />
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={uploadShare}
+                disabled={!shareFile || shareBusy}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary-700 px-4 py-2 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-800 disabled:opacity-60"
+              >
+                <Upload size={14} />
+                Upload share image
+              </button>
+              {form.shareImage && (
+                <button
+                  type="button"
+                  onClick={removeShare}
+                  disabled={shareBusy}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-semibold text-ink-700 ring-1 ring-ink-200 transition-colors hover:bg-ink-50 disabled:opacity-60"
+                >
+                  <RotateCcw size={14} />
+                  Remove
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 

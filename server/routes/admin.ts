@@ -56,10 +56,13 @@ import {
 } from '../attachments';
 import {
   MAX_LOGO_BYTES,
+  MAX_SHARE_BYTES,
   detectLogoFormat,
   logoDisplayName,
   removeLogoFile,
+  removeShareImageFile,
   storeLogoFile,
+  storeShareImageFile,
 } from '../branding';
 import { MAX_PAGE_TEXT, PAGE_FIELDS, isPageName } from '../pages';
 import {
@@ -114,6 +117,7 @@ const MILESTONE_STATUSES = ['complete', 'in_progress', 'not_started', 'delayed']
 
 const fontUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FONT_BYTES, files: 1 } }).single('font');
 const logoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_LOGO_BYTES, files: 1 } }).single('logo');
+const shareUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_SHARE_BYTES, files: 1 } }).single('image');
 const attachmentUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_ATTACHMENT_BYTES, files: 1 } }).single('file');
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -287,6 +291,7 @@ adminRouter.use('/fonts', requirePermission('fonts.manage'));
 adminRouter.use('/font', requirePermission('fonts.manage'));
 adminRouter.use('/pages', requirePermission('pages.manage'));
 adminRouter.use('/branding', requirePermission('branding.manage'));
+adminRouter.use('/share-image', requirePermission('branding.manage'));
 adminRouter.use('/logo', requirePermission('branding.manage'));
 adminRouter.use('/nav', requirePermission('nav.manage'));
 adminRouter.use('/form-templates', requirePermission('forms.manage'));
@@ -752,6 +757,17 @@ function optEmail(raw: unknown): string | null {
   return value;
 }
 
+function optColor(raw: unknown, label: string): string | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'string') throw new ApiError(400, `${label} must be text.`);
+  const value = raw.trim();
+  if (value.length === 0) return null;
+  const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value);
+  if (!match) throw new ApiError(400, `${label} must be a hex color such as #1e3a8a.`);
+  const hex = match[1].length === 3 ? match[1].replace(/./g, (char) => char + char) : match[1];
+  return `#${hex.toLowerCase()}`;
+}
+
 function brandingData(body: Body) {
   return {
     siteNameEn: optText(body.siteNameEn, 'Site name (English)'),
@@ -767,6 +783,8 @@ function brandingData(body: Body) {
     hoursDv: optText(body.hoursDv, 'Hours (Dhivehi)'),
     footerBlurbEn: optText(body.footerBlurbEn, 'Footer text (English)', 500),
     footerBlurbDv: optText(body.footerBlurbDv, 'Footer text (Dhivehi)', 500),
+    primaryColor: optColor(body.primaryColor, 'Primary color'),
+    secondaryColor: optColor(body.secondaryColor, 'Secondary color'),
   };
 }
 
@@ -816,6 +834,56 @@ adminRouter.delete('/logo', async (_req, res) => {
   if (previous?.logoFile) {
     await prisma.siteSetting.update({ where: { id: 'site' }, data: { logoName: null, logoFile: null } });
     await removeLogoFile(previous.logoFile);
+  }
+  res.json(await fullSettings());
+});
+
+async function handleShareImageUpload(req: Request, res: Response): Promise<void> {
+  if (!req.file) throw new ApiError(400, 'Choose an image to upload.');
+  const format = detectLogoFormat(req.file.buffer);
+  if (!format || format.ext === 'svg') {
+    throw new ApiError(400, 'That file is not a valid PNG, JPG or WEBP image.');
+  }
+  const previous = await prisma.siteSetting.findUnique({ where: { id: 'site' } });
+  const fileName = await storeShareImageFile(req.file.buffer, format);
+  try {
+    await prisma.siteSetting.upsert({
+      where: { id: 'site' },
+      create: { id: 'site', shareImageName: logoDisplayName(req.file.originalname), shareImageFile: fileName },
+      update: { shareImageName: logoDisplayName(req.file.originalname), shareImageFile: fileName },
+    });
+  } catch (error) {
+    await removeShareImageFile(fileName);
+    throw error;
+  }
+  if (previous?.shareImageFile && previous.shareImageFile !== fileName) {
+    await removeShareImageFile(previous.shareImageFile);
+  }
+  res.status(201).json(await fullSettings());
+}
+
+adminRouter.post('/share-image', (req, res, next) => {
+  shareUpload(req, res, (error: unknown) => {
+    if (error) {
+      if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
+        next(new ApiError(413, 'Share image must be 5 MB or smaller.'));
+        return;
+      }
+      next(new ApiError(400, 'Share image upload failed. Use a PNG, JPG or WEBP image.'));
+      return;
+    }
+    void handleShareImageUpload(req, res).catch(next);
+  });
+});
+
+adminRouter.delete('/share-image', async (_req, res) => {
+  const previous = await prisma.siteSetting.findUnique({ where: { id: 'site' } });
+  if (previous?.shareImageFile) {
+    await prisma.siteSetting.update({
+      where: { id: 'site' },
+      data: { shareImageName: null, shareImageFile: null },
+    });
+    await removeShareImageFile(previous.shareImageFile);
   }
   res.json(await fullSettings());
 });

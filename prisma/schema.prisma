@@ -124,6 +124,8 @@ model SiteSetting {
   footerBlurbEn     String?  @map("footer_blurb_en")
   primaryColor      String?  @map("primary_color")
   secondaryColor    String?  @map("secondary_color")
+  shareImageFile    String?  @map("share_image_file")
+  shareImageName    String?  @map("share_image_name")
 
   @@map("site_settings")
 }

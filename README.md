@@ -3,7 +3,7 @@
 A bilingual (English / Dhivehi) government publication site with an in-app CMS.
 
 - **Public site** — laws, regulations and guidelines, plus awarded public-works progress with milestones.
-- **CMS** — `/#/admin`, protected by username/password accounts with roles and permissions. Publish publications, announcements, and projects in both languages, manage project milestones, edit Home/About page copy, edit site branding/header/footer (name, logo, contact details), add extra navigation links, manage users, review the audit log, and upload the site's Dhivehi typeface.
+- **CMS** — `/#/admin`, protected by username/password accounts with roles and permissions. Publish publications, announcements, and projects in both languages, manage project milestones, edit Home/About page copy, edit site branding/header/footer (name, logo, contact details), add extra navigation links, manage users, review the audit log, and upload the site's Dhivehi typeface. Site settings also drive the browser tab title, theme color and social link previews (title, description and share image).
 - **Stack** — React 18 + Vite + Tailwind CSS, Express 5 API, PostgreSQL via Prisma 7.
 
 ## Requirements

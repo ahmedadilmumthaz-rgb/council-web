@@ -313,6 +313,10 @@ export function siteSettingsDto(
         row && logoFile
           ? { name: row.logoName ?? 'Site logo', url: logoUrl(logoFile) }
           : null,
+      shareImage:
+        row && row.shareImageFile
+          ? { name: row.shareImageName ?? 'Share image', url: logoUrl(row.shareImageFile) }
+          : null,
       colorScheme: {
         primary: row?.primaryColor ?? '',
         secondary: row?.secondaryColor ?? '',

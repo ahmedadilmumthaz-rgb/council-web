@@ -33,6 +33,8 @@ import { LoadingState, ErrorState } from '@/pages/LoadingState';
 import { currentRoute, navigate, type Route } from '@/lib/router';
 import { fetchPublications, fetchProjects, fetchMilestones, fetchSettings, fetchPages, fetchAnnouncements, fetchPeople, fetchCommittees, fetchSittings, fetchResolutions, fetchNews, fetchDocuments, fetchReports, fetchEvents, fetchServices, fetchGalleries, fetchHeroes } from '@/lib/api';
 import { applySiteFonts } from '@/lib/font';
+import { applyBrandColors } from '@/lib/colors';
+import { applyDocumentMeta } from '@/lib/meta';
 import { useLang } from '@/lib/i18n';
 import type { Announcement, Committee, Document, Event, Gallery, Milestone, NavItem, NewsArticle, PageHeroSettings, Person, Project, Publication, Report, Resolution, Service, SiteBranding, SitePages, Sitting, SocialLink } from '@/lib/types';
 
@@ -84,6 +86,8 @@ function App() {
       .then((settings) => {
         if (!active) return;
         applySiteFonts(settings);
+        applyBrandColors(settings.branding.colorScheme);
+        applyDocumentMeta(settings.branding);
         setBranding(settings.branding);
         setNavItems(settings.nav);
         setSocialLinks(settings.socialLinks);
@@ -137,6 +141,8 @@ function App() {
       <AdminPage
         onSettingsChanged={(settings) => {
           applySiteFonts(settings);
+          applyBrandColors(settings.branding.colorScheme);
+          applyDocumentMeta(settings.branding);
           setBranding(settings.branding);
           setNavItems(settings.nav);
           setSocialLinks(settings.socialLinks);

@@ -12,6 +12,7 @@ export interface LogoFormat {
 }
 
 export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+export const MAX_SHARE_BYTES = 5 * 1024 * 1024;
 
 function startsWith(buffer: Buffer, bytes: number[]): boolean {
   if (buffer.length < bytes.length) return false;
@@ -54,6 +55,15 @@ export async function storeLogoFile(buffer: Buffer, format: LogoFormat): Promise
   await writeFile(path.join(LOGO_DIR, fileName), buffer, { flag: 'wx' });
   return fileName;
 }
+
+export async function storeShareImageFile(buffer: Buffer, format: LogoFormat): Promise<string> {
+  const fileName = `share-${randomBytes(8).toString('hex')}.${format.ext}`;
+  await writeFile(path.join(LOGO_DIR, fileName), buffer, { flag: 'wx' });
+  return fileName;
+}
+
+/** Share images live in the same directory as logos; removal is identical. */
+export const removeShareImageFile = removeLogoFile;
 
 export async function removeLogoFile(fileName: string | null | undefined): Promise<void> {
   if (!fileName || path.basename(fileName) !== fileName) return;

@@ -1,6 +1,8 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { buildHeadMeta, injectHeadMeta } from './meta';
 import { assertServerConfig, env } from './env';
 import { FONT_DIR } from './fonts';
 import { LOGO_DIR } from './branding';
@@ -115,13 +117,35 @@ app.use('/api', (_req, res) => {
 
 const distDir = path.resolve(process.cwd(), 'dist');
 if (existsSync(distDir)) {
+  const indexFile = path.join(distDir, 'index.html');
+
+  // index.html is sent through here so the site title, description and social
+  // share tags reflect the current Site settings (crawlers do not run JS).
+  const sendIndex = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const [template, row] = await Promise.all([
+        readFile(indexFile, 'utf8'),
+        prisma.siteSetting.findUnique({ where: { id: 'site' } }).catch(() => null),
+      ]);
+      const host = req.get('host') ?? 'localhost';
+      const origin = /^[a-z0-9.\-:[\]]+$/i.test(host) ? `${req.protocol}://${host}` : 'http://localhost';
+      const html = injectHeadMeta(template, buildHeadMeta(row, origin));
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.send(html);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  app.get(['/', '/index.html'], sendIndex);
   app.use(express.static(distDir, { index: false, maxAge: '1h' }));
   app.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       next();
       return;
     }
-    res.sendFile(path.join(distDir, 'index.html'));
+    void sendIndex(req, res, next);
   });
 }
 

@@ -585,6 +585,8 @@ export const adminApi = {
           hoursDv: input.hours.dv,
           footerBlurbEn: input.footerBlurb.en,
           footerBlurbDv: input.footerBlurb.dv,
+          primaryColor: input.colorScheme?.primary ?? '',
+          secondaryColor: input.colorScheme?.secondary ?? '',
         }),
       }),
     uploadLogo: (file: File) => {
@@ -593,6 +595,12 @@ export const adminApi = {
       return request<SiteSettings>('/api/admin/logo', { method: 'POST', body });
     },
     removeLogo: () => request<SiteSettings>('/api/admin/logo', { method: 'DELETE' }),
+    uploadShareImage: (file: File) => {
+      const body = new FormData();
+      body.append('image', file);
+      return request<SiteSettings>('/api/admin/share-image', { method: 'POST', body });
+    },
+    removeShareImage: () => request<SiteSettings>('/api/admin/share-image', { method: 'DELETE' }),
   },
 
   nav: {

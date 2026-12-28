@@ -50,9 +50,14 @@ function client() {
   let cookie = '';
   return async (path, method = 'GET', body, extraHeaders = {}) => {
     const headers = { ...extraHeaders };
-    if (body) headers['Content-Type'] = 'application/json';
+    const isForm = body instanceof FormData;
+    if (body && !isForm) headers['Content-Type'] = 'application/json';
     if (cookie) headers.Cookie = cookie;
-    const res = await fetch(`${BASE}${path}`, { method, headers, body: body && JSON.stringify(body) });
+    const res = await fetch(`${BASE}${path}`, {
+      method,
+      headers,
+      body: body ? (isForm ? body : JSON.stringify(body)) : undefined,
+    });
     const set = res.headers.get('set-cookie');
     if (set) cookie = set.split(';')[0];
     const raw = await res.text();
@@ -144,6 +149,39 @@ test('admin writes from another origin need TRUSTED_ORIGINS', async () => {
   const link = { platform: 'facebook', url: 'https://facebook.com/nellaidhoo', isEnabled: false, sortOrder: 5 };
   assert.equal((await admin('/admin/social-links', 'POST', link, { Origin: 'https://evil.example' })).status, 403);
   assert.equal((await admin('/admin/social-links', 'POST', link, { Origin: 'https://council.example.gov' })).status, 201);
+});
+
+test('site branding saves colours and a share image for link previews', async () => {
+  const b = (await visitor('/settings')).body.branding;
+  const payload = {
+    siteNameEn: 'Smoke Council', siteNameDv: '', taglineEn: 'News and notices', taglineDv: '',
+    officeNameEn: '', officeNameDv: '', addressEn: '', addressDv: '', email: '',
+    hoursEn: '', hoursDv: '', footerBlurbEn: '', footerBlurbDv: '',
+    primaryColor: '#112233', secondaryColor: '#445566',
+  };
+  assert.equal((await admin('/admin/branding', 'PUT', { ...payload, siteNameEn: b.siteName.en, taglineEn: b.tagline.en })).status, 200);
+  assert.equal((await admin('/admin/branding', 'PUT', { ...payload, primaryColor: 'red' })).status, 400);
+  const saved = await admin('/admin/branding', 'PUT', payload);
+  assert.deepEqual(saved.body.branding.colorScheme, { primary: '#112233', secondary: '#445566' });
+
+  const form = new FormData();
+  form.append('image', new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])], { type: 'image/png' }), 'share.png');
+  const uploaded = await admin('/admin/share-image', 'POST', form);
+  assert.equal(uploaded.status, 201);
+  assert.match(uploaded.body.branding.shareImage.url, /^\/api\/logos\/share-[0-9a-f]+\.png$/);
+
+  const svg = new FormData();
+  svg.append('image', new Blob(['<svg xmlns="http://www.w3.org/2000/svg"></svg>'], { type: 'image/svg+xml' }), 'share.svg');
+  assert.equal((await admin('/admin/share-image', 'POST', svg)).status, 400);
+
+  const pub = (await visitor('/settings')).body.branding;
+  assert.deepEqual(pub.colorScheme, { primary: '#112233', secondary: '#445566' });
+  assert.equal(pub.siteName.en, 'Smoke Council');
+  assert.match(pub.shareImage.url, /^\/api\/logos\/share-[0-9a-f]+\.png$/);
+
+  assert.equal((await fetch(`http://127.0.0.1:${PORT}${pub.shareImage.url}`)).status, 200);
+  assert.equal((await admin('/admin/share-image', 'DELETE')).status, 200);
+  assert.equal((await visitor('/settings')).body.branding.shareImage, null);
 });
 
 test('each body is approved by its own approver, and staff notes stay private', async () => {
