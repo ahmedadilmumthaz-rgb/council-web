@@ -3,9 +3,11 @@ export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      // Read the brand-font variables set by src/lib/font.ts so the utilities
+      // follow the fonts uploaded in the admin instead of hard-coded stacks.
       fontFamily: {
-        sans: ['"Inter"', '"Noto Sans Thaana"', 'system-ui', 'sans-serif'],
-        display: ['"Plus Jakarta Sans"', '"Inter"', '"Noto Sans Thaana"', 'sans-serif'],
+        sans: ['var(--font-body)', '"Inter"', 'system-ui', 'sans-serif'],
+        display: ['var(--font-heading)', '"Plus Jakarta Sans"', '"Inter"', 'system-ui', 'sans-serif'],
       },
       colors: {
         // Primary and accent read CSS variables (RGB triplets) so the colour

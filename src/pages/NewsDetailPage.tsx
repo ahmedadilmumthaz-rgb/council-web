@@ -61,7 +61,7 @@ export function NewsDetailPage({ id }: { id: string }) {
           </p>
         )}
         {(article.bodyEn || article.bodyDv) && (
-          <pre className="mt-6 whitespace-pre-wrap font-sans text-[15px] leading-relaxed text-ink-700">
+          <pre className="mt-6 whitespace-pre-wrap font-body text-[15px] leading-relaxed text-ink-700">
             {pick(article.bodyEn, article.bodyDv)}
           </pre>
         )}

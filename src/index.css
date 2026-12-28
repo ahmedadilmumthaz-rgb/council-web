@@ -96,6 +96,9 @@
   }
 
   .font-body {
+    /* Explicit family: <pre> is monospace by default, so it must not rely on
+       inheriting the body font. Uploaded "body" font applies here. */
+    font-family: var(--font-body), 'Inter', system-ui, sans-serif;
     zoom: var(--scale-body, 1);
     line-height: var(--lh-body, 1.7) !important;
   }
@@ -105,7 +108,8 @@
      line-height caused descenders to overlap. */
   html[lang='dv'] body {
     font-family: var(--font-dhivehi), var(--font-body), 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
-    line-height: var(--lh-dhivehi, 1.8);
+    /* !important is needed to beat the base body line-height above. */
+    line-height: var(--lh-dhivehi, 1.8) !important;
   }
 
   html[lang='dv'] .font-display,
@@ -121,7 +125,7 @@
   html[lang='dv'] .font-body {
     font-family: var(--font-dhivehi), var(--font-body), 'Inter', system-ui, sans-serif;
     zoom: var(--scale-dhivehi, var(--scale-body, 1));
-    line-height: var(--lh-dhivehi, 1.85);
+    line-height: var(--lh-dhivehi, 1.85) !important;
   }
 }
 

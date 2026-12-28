@@ -63,19 +63,19 @@ export function ServiceDetailPage({ id }: { id: string }) {
 
         {(service.eligibilityEn || service.eligibilityDv) && (
           <Section title={t('services.eligibility')}>
-            <pre className="whitespace-pre-wrap font-sans">{pick(service.eligibilityEn, service.eligibilityDv)}</pre>
+            <pre className="whitespace-pre-wrap font-body">{pick(service.eligibilityEn, service.eligibilityDv)}</pre>
           </Section>
         )}
 
         {(service.requiredDocumentsEn || service.requiredDocumentsDv) && (
           <Section title={t('services.requiredDocuments')}>
-            <pre className="whitespace-pre-wrap font-sans">{pick(service.requiredDocumentsEn, service.requiredDocumentsDv)}</pre>
+            <pre className="whitespace-pre-wrap font-body">{pick(service.requiredDocumentsEn, service.requiredDocumentsDv)}</pre>
           </Section>
         )}
 
         {(service.procedureEn || service.procedureDv) && (
           <Section title={t('services.procedure')}>
-            <pre className="whitespace-pre-wrap font-sans">{pick(service.procedureEn, service.procedureDv)}</pre>
+            <pre className="whitespace-pre-wrap font-body">{pick(service.procedureEn, service.procedureDv)}</pre>
           </Section>
         )}
 

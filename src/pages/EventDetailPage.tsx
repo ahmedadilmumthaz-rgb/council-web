@@ -71,7 +71,7 @@ export function EventDetailPage({ id, galleries }: { id: string; galleries: Gall
         </header>
 
         {(event.descriptionEn || event.descriptionDv) && (
-          <pre className="mt-6 whitespace-pre-wrap font-sans text-[15px] leading-relaxed text-ink-700">
+          <pre className="mt-6 whitespace-pre-wrap font-body text-[15px] leading-relaxed text-ink-700">
             {pick(event.descriptionEn, event.descriptionDv)}
           </pre>
         )}

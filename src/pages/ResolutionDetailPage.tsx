@@ -69,7 +69,7 @@ export function ResolutionDetailPage({ id }: { id: string }) {
         </header>
 
         {(resolution.descriptionEn || resolution.descriptionDv) && (
-          <pre className="mt-6 whitespace-pre-wrap rounded-2xl border border-ink-100 bg-white p-5 font-sans text-[15px] leading-relaxed text-ink-700">
+          <pre className="mt-6 whitespace-pre-wrap rounded-2xl border border-ink-100 bg-white p-5 font-body text-[15px] leading-relaxed text-ink-700">
             {pick(resolution.descriptionEn, resolution.descriptionDv)}
           </pre>
         )}

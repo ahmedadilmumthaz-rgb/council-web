@@ -155,7 +155,7 @@ export function SittingDetailPage({ id }: { id: string }) {
         {(sitting.minutesEn || sitting.minutesDv) && (
           <section className="mt-8">
             <h2 className="text-lg font-bold text-ink-900">{t('sitting.minutes')}</h2>
-            <pre className="mt-4 whitespace-pre-wrap rounded-2xl border border-ink-100 bg-white p-5 font-sans text-[15px] leading-relaxed text-ink-700">
+            <pre className="mt-4 whitespace-pre-wrap rounded-2xl border border-ink-100 bg-white p-5 font-body text-[15px] leading-relaxed text-ink-700">
               {pick(sitting.minutesEn, sitting.minutesDv)}
             </pre>
           </section>

@@ -68,7 +68,7 @@ export function PublicationDetail({
       </p>
 
       <div className="mt-6 rounded-2xl border border-ink-100 bg-white p-6 shadow-card">
-        <pre className="whitespace-pre-wrap font-sans text-[15px] leading-relaxed text-ink-700">
+        <pre className="whitespace-pre-wrap font-body text-[15px] leading-relaxed text-ink-700">
           {pick(pub.bodyEn, pub.bodyDv)}
         </pre>
       </div>
