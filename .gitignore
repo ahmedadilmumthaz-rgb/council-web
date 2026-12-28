@@ -1,0 +1,35 @@
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+PROGRESS.md
+UPGRADE.md
+layout_sample.html
+# Prisma Client is generated on install / deploy
+server/generated
+
+# Uploaded assets (custom Dhivehi fonts)
+uploads
+
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Local secrets
+.env
+.env.*
+!.env.example

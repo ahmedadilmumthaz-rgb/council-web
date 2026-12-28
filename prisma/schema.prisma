@@ -1,0 +1,987 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../server/generated/prisma"
+  importFileExtension = "ts"
+  moduleFormat        = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Publication {
+  id            String                  @id @default(uuid()) @db.Uuid
+  docNumber     String                  @unique @map("doc_number")
+  titleEn       String                  @map("title_en")
+  titleDv       String                  @map("title_dv")
+  category      PublicationCategory
+  status        PublicationStatus       @default(in_force)
+  summaryEn     String                  @default("") @map("summary_en")
+  summaryDv     String                  @default("") @map("summary_dv")
+  bodyEn        String                  @default("") @map("body_en")
+  bodyDv        String                  @default("") @map("body_dv")
+  publishedDate DateTime                @default(now()) @map("published_date") @db.Date
+  effectiveDate DateTime?               @map("effective_date") @db.Date
+  tagsEn        String[]                @default([]) @map("tags_en")
+  tagsDv        String[]                @default([]) @map("tags_dv")
+  createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  attachments   PublicationAttachment[]
+  forms         RegistrationForm[]
+
+  @@index([category])
+  @@index([status])
+  @@index([publishedDate(sort: Desc)])
+  @@map("publications")
+}
+
+model PublicationAttachment {
+  id            String      @id @default(uuid()) @db.Uuid
+  publicationId String      @map("publication_id") @db.Uuid
+  name          String
+  file          String
+  mimeType      String      @map("mime_type")
+  size          Int
+  sortOrder     Int         @default(0) @map("sort_order")
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  publication   Publication @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+
+  @@index([publicationId, sortOrder])
+  @@map("publication_attachments")
+}
+
+model Project {
+  id            String        @id @default(uuid()) @db.Uuid
+  reference     String        @unique
+  titleEn       String        @map("title_en")
+  titleDv       String        @map("title_dv")
+  sector        ProjectSector
+  districtEn    String        @default("") @map("district_en")
+  districtDv    String        @default("") @map("district_dv")
+  contractorEn  String        @default("") @map("contractor_en")
+  contractorDv  String        @default("") @map("contractor_dv")
+  awardAmount   Decimal       @default(0) @map("award_amount") @db.Decimal(12, 2)
+  awardDate     DateTime      @default(now()) @map("award_date") @db.Date
+  dueDate       DateTime?     @map("due_date") @db.Date
+  progress      Int           @default(0)
+  status        ProjectStatus @default(on_track)
+  descriptionEn String        @default("") @map("description_en")
+  descriptionDv String        @default("") @map("description_dv")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  milestones    Milestone[]
+  updates       ProjectUpdate[]
+
+  @@index([sector])
+  @@index([status])
+  @@map("projects")
+}
+
+model Milestone {
+  id        String          @id @default(uuid()) @db.Uuid
+  projectId String          @map("project_id") @db.Uuid
+  titleEn   String          @map("title_en")
+  titleDv   String          @map("title_dv")
+  status    MilestoneStatus @default(not_started)
+  dueDate   DateTime?       @map("due_date") @db.Date
+  sortOrder Int             @default(0) @map("sort_order")
+  project   Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, sortOrder])
+  @@map("milestones")
+}
+
+model PageText {
+  id        String   @id @default(uuid()) @db.Uuid
+  page      PageKey
+  key       String
+  valueEn   String   @map("value_en")
+  valueDv   String   @map("value_dv")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([page, key])
+  @@map("page_texts")
+}
+
+model SiteSetting {
+  id                String   @id @default("site")
+  dhivehiFontName   String?  @map("dhivehi_font_name")
+  dhivehiFontFile   String?  @map("dhivehi_font_file")
+  dhivehiFontFormat String?  @map("dhivehi_font_format")
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  addressDv         String?  @map("address_dv")
+  addressEn         String?  @map("address_en")
+  email             String?
+  hoursDv           String?  @map("hours_dv")
+  hoursEn           String?  @map("hours_en")
+  logoFile          String?  @map("logo_file")
+  logoName          String?  @map("logo_name")
+  officeNameDv      String?  @map("office_name_dv")
+  officeNameEn      String?  @map("office_name_en")
+  siteNameDv        String?  @map("site_name_dv")
+  siteNameEn        String?  @map("site_name_en")
+  taglineDv         String?  @map("tagline_dv")
+  taglineEn         String?  @map("tagline_en")
+  footerBlurbDv     String?  @map("footer_blurb_dv")
+  footerBlurbEn     String?  @map("footer_blurb_en")
+  primaryColor      String?  @map("primary_color")
+  secondaryColor    String?  @map("secondary_color")
+
+  @@map("site_settings")
+}
+
+model SiteFont {
+  id        String   @id @default(uuid()) @db.Uuid
+  slot      FontSlot @unique
+  name      String
+  file      String
+  format    String
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("site_fonts")
+}
+
+model FontStyle {
+  id          String   @id @default(uuid()) @db.Uuid
+  slot        FontSlot @unique
+  sizePercent Int      @default(100) @map("size_percent")
+  lineHeight  Float?   @map("line_height")
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("site_font_styles")
+}
+
+model NavItem {
+  id        String    @id @default(uuid()) @db.Uuid
+  key       String?   @unique @map("item_key")
+  labelEn   String    @map("label_en")
+  labelDv   String    @map("label_dv")
+  href      String
+  external  Boolean   @default(false)
+  isGroup   Boolean   @default(false) @map("is_group")
+  parentId  String?   @map("parent_id") @db.Uuid
+  visible   Boolean   @default(true)
+  sortOrder Int       @default(0) @map("sort_order")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  parent    NavItem?  @relation("NavItemChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  children  NavItem[] @relation("NavItemChildren")
+
+  @@index([sortOrder])
+  @@map("nav_items")
+}
+
+model FormTemplate {
+  id            String             @id @default(uuid()) @db.Uuid
+  name          String
+  descriptionEn String             @default("") @map("description_en")
+  descriptionDv String             @default("") @map("description_dv")
+  fields        Json               @default("[]")
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  forms         RegistrationForm[]
+
+  @@map("form_templates")
+}
+
+model RegistrationForm {
+  id            String           @id @default(uuid()) @db.Uuid
+  publicationId String?          @map("publication_id") @db.Uuid
+  announcementId String?         @map("announcement_id") @db.Uuid
+  templateId    String?          @map("template_id") @db.Uuid
+  titleEn       String           @map("title_en")
+  titleDv       String           @map("title_dv")
+  descriptionEn String           @default("") @map("description_en")
+  descriptionDv String           @default("") @map("description_dv")
+  status        FormStatus       @default(draft)
+  deadline      DateTime?        @db.Timestamptz(6)
+  fields        Json             @default("[]")
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  submissions   FormSubmission[]
+  publication   Publication?     @relation(fields: [publicationId], references: [id])
+  announcement  Announcement?    @relation("AnnouncementForms", fields: [announcementId], references: [id])
+  template      FormTemplate?    @relation(fields: [templateId], references: [id])
+
+  @@index([publicationId])
+  @@index([announcementId])
+  @@index([status, deadline])
+  @@map("registration_forms")
+}
+
+model FormSubmission {
+  id        String           @id @default(uuid()) @db.Uuid
+  formId    String           @map("form_id") @db.Uuid
+  answers   Json             @default("{}")
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  form      RegistrationForm @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([formId, createdAt])
+  @@map("form_submissions")
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  username     String    @unique
+  passwordHash String    @map("password_hash")
+  displayName  String    @default("") @map("display_name")
+  email        String    @default("")
+  isActive     Boolean   @default(true) @map("is_active")
+  roleId       String?   @map("role_id") @db.Uuid
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  role         Role?     @relation(fields: [roleId], references: [id], onDelete: SetNull)
+  auditLogs    AuditLog[]
+
+  @@map("users")
+}
+
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  key         String           @unique
+  name        String
+  description String           @default("")
+  isSystem    Boolean          @default(false) @map("is_system")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  users       User[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(uuid()) @db.Uuid
+  key         String           @unique
+  description String           @default("")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String     @map("role_id") @db.Uuid
+  permissionId String     @map("permission_id") @db.Uuid
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  before     Json?
+  after      Json?
+  ip         String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt(sort: Desc)])
+  @@map("audit_logs")
+}
+
+model Person {
+  id          String                @id @default(uuid()) @db.Uuid
+  nameEn      String                @map("name_en")
+  nameDv      String                @map("name_dv")
+  titleEn     String                @default("") @map("title_en")
+  titleDv     String                @default("") @map("title_dv")
+  biographyEn String                @default("") @map("biography_en")
+  biographyDv String                @default("") @map("biography_dv")
+  email       String                @default("")
+  phone       String                @default("")
+  photoFile   String?               @map("photo_file")
+  isActive    Boolean               @default(true) @map("is_active")
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  appointments Appointment[]
+  memberships CommitteeMembership[]
+  sittingsPresided Sitting[] @relation("SittingPresiding")
+  agendaResponsibilities SittingAgendaItem[] @relation("AgendaResponsible")
+  attendance SittingAttendance[]
+
+  @@index([isActive])
+  @@map("people")
+}
+
+model Term {
+  id           String          @id @default(uuid()) @db.Uuid
+  name         String
+  body         GovernanceBody
+  startDate    DateTime        @map("start_date") @db.Date
+  endDate      DateTime?       @map("end_date") @db.Date
+  isCurrent    Boolean         @default(false) @map("is_current")
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  appointments Appointment[]
+
+  @@index([body, isCurrent])
+  @@map("terms")
+}
+
+model Appointment {
+  id         String         @id @default(uuid()) @db.Uuid
+  personId   String         @map("person_id") @db.Uuid
+  body       GovernanceBody
+  positionEn String         @map("position_en")
+  positionDv String         @map("position_dv")
+  termId     String?        @map("term_id") @db.Uuid
+  startDate  DateTime       @map("start_date") @db.Date
+  endDate    DateTime?      @map("end_date") @db.Date
+  isCurrent  Boolean        @default(true) @map("is_current")
+  sortOrder  Int            @default(0) @map("sort_order")
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  person     Person         @relation(fields: [personId], references: [id], onDelete: Cascade)
+  term       Term?          @relation(fields: [termId], references: [id], onDelete: SetNull)
+
+  @@index([body, isCurrent])
+  @@index([personId])
+  @@map("appointments")
+}
+
+model Committee {
+  id              String                 @id @default(uuid()) @db.Uuid
+  nameEn          String                 @map("name_en")
+  nameDv          String                 @map("name_dv")
+  descriptionEn   String                 @default("") @map("description_en")
+  descriptionDv   String                 @default("") @map("description_dv")
+  establishedDate DateTime?              @map("established_date") @db.Date
+  isActive        Boolean                @default(true) @map("is_active")
+  sortOrder       Int                    @default(0) @map("sort_order")
+  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  members         CommitteeMembership[]
+
+  @@map("committees")
+}
+
+model CommitteeMembership {
+  id          String        @id @default(uuid()) @db.Uuid
+  committeeId String        @map("committee_id") @db.Uuid
+  personId    String        @map("person_id") @db.Uuid
+  role        CommitteeRole
+  startDate   DateTime      @map("start_date") @db.Date
+  endDate     DateTime?     @map("end_date") @db.Date
+  sortOrder   Int           @default(0) @map("sort_order")
+  committee   Committee     @relation(fields: [committeeId], references: [id], onDelete: Cascade)
+  person      Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([committeeId, sortOrder])
+  @@map("committee_memberships")
+}
+
+model Sitting {
+  id                String              @id @default(uuid()) @db.Uuid
+  reference         String              @unique
+  body              SittingBody
+  type              SittingType         @default(regular)
+  status            SittingStatus       @default(draft)
+  isPublic          Boolean             @default(false) @map("is_public")
+  date              DateTime            @map("sitting_date") @db.Date
+  startTime         String              @default("") @map("start_time")
+  endTime           String              @default("") @map("end_time")
+  venue             String              @default("")
+  presidingPersonId String?             @map("presiding_person_id") @db.Uuid
+  titleEn           String              @map("title_en")
+  titleDv           String              @map("title_dv")
+  descriptionEn     String              @default("") @map("description_en")
+  descriptionDv     String              @default("") @map("description_dv")
+  minutesEn         String              @default("") @map("minutes_en")
+  minutesDv         String              @default("") @map("minutes_dv")
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  presidingPerson   Person?             @relation("SittingPresiding", fields: [presidingPersonId], references: [id], onDelete: SetNull)
+  agendaItems       SittingAgendaItem[]
+  attendance        SittingAttendance[]
+  resolutions       Resolution[]
+  attachments       SittingAttachment[]
+
+  @@index([body, date])
+  @@index([isPublic, date(sort: Desc)])
+  @@map("sittings")
+}
+
+model SittingAgendaItem {
+  id                  String   @id @default(uuid()) @db.Uuid
+  sittingId           String   @map("sitting_id") @db.Uuid
+  sortOrder           Int      @default(0) @map("sort_order")
+  reference           String   @default("")
+  titleEn             String   @map("title_en")
+  titleDv             String   @map("title_dv")
+  descriptionEn       String   @default("") @map("description_en")
+  descriptionDv       String   @default("") @map("description_dv")
+  responsiblePersonId String?  @map("responsible_person_id") @db.Uuid
+  outcomeEn           String   @default("") @map("outcome_en")
+  outcomeDv           String   @default("") @map("outcome_dv")
+  notes               String   @default("")
+  isPublic            Boolean  @default(true) @map("is_public")
+  sitting             Sitting  @relation(fields: [sittingId], references: [id], onDelete: Cascade)
+  responsiblePerson   Person?  @relation("AgendaResponsible", fields: [responsiblePersonId], references: [id], onDelete: SetNull)
+  resolutions         Resolution[]
+
+  @@index([sittingId, sortOrder])
+  @@map("sitting_agenda_items")
+}
+
+model SittingAttendance {
+  id        String           @id @default(uuid()) @db.Uuid
+  sittingId String           @map("sitting_id") @db.Uuid
+  personId  String           @map("person_id") @db.Uuid
+  status    AttendanceStatus @default(present)
+  remarks   String           @default("")
+  sitting   Sitting          @relation(fields: [sittingId], references: [id], onDelete: Cascade)
+  person    Person           @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([sittingId, personId])
+  @@map("sitting_attendance")
+}
+
+model Resolution {
+  id             String           @id @default(uuid()) @db.Uuid
+  reference      String           @unique
+  titleEn        String           @map("title_en")
+  titleDv        String           @map("title_dv")
+  descriptionEn  String           @default("") @map("description_en")
+  descriptionDv  String           @default("") @map("description_dv")
+  sittingId      String?          @map("sitting_id") @db.Uuid
+  agendaItemId   String?          @map("agenda_item_id") @db.Uuid
+  decisionDate   DateTime         @map("decision_date") @db.Date
+  status         ResolutionStatus @default(draft)
+  responsibleEn  String           @default("") @map("responsible_en")
+  responsibleDv  String           @default("") @map("responsible_dv")
+  isPublic       Boolean          @default(false) @map("is_public")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  sitting        Sitting?         @relation(fields: [sittingId], references: [id], onDelete: SetNull)
+  agendaItem     SittingAgendaItem? @relation(fields: [agendaItemId], references: [id], onDelete: SetNull)
+  updates        ResolutionUpdate[]
+
+  @@index([sittingId])
+  @@index([isPublic, decisionDate(sort: Desc)])
+  @@map("resolutions")
+}
+
+model ResolutionUpdate {
+  id           String     @id @default(uuid()) @db.Uuid
+  resolutionId String     @map("resolution_id") @db.Uuid
+  noteEn       String     @map("note_en")
+  noteDv       String     @map("note_dv")
+  date         DateTime   @default(now()) @map("update_date") @db.Date
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  resolution   Resolution @relation(fields: [resolutionId], references: [id], onDelete: Cascade)
+
+  @@index([resolutionId, date])
+  @@map("resolution_updates")
+}
+
+enum ResolutionStatus {
+  draft
+  approved
+  implemented
+  deferred
+  cancelled
+}
+
+enum SittingBody {
+  council
+  wdc
+}
+
+enum SittingType {
+  regular
+  special
+  emergency
+}
+
+enum SittingStatus {
+  draft
+  scheduled
+  in_progress
+  completed
+  postponed
+  adjourned
+  cancelled
+  archived
+}
+
+enum AttendanceStatus {
+  present
+  absent
+  on_leave
+  excused
+}
+
+enum GovernanceBody {
+  council
+  wdc
+  staff
+}
+
+enum CommitteeRole {
+  chairperson
+  vice_chairperson
+  secretary
+  member
+}
+
+model NewsArticle {
+  id            String       @id @default(uuid()) @db.Uuid
+  titleEn       String       @map("title_en")
+  titleDv       String       @map("title_dv")
+  summaryEn     String       @default("") @map("summary_en")
+  summaryDv     String       @default("") @map("summary_dv")
+  bodyEn        String       @default("") @map("body_en")
+  bodyDv        String       @default("") @map("body_dv")
+  category      NewsCategory @default(general)
+  publishedDate DateTime     @default(now()) @map("published_date") @db.Date
+  isPublished   Boolean      @default(false) @map("is_published")
+  featured      Boolean      @default(false)
+  author        String       @default("")
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([isPublished, publishedDate(sort: Desc)])
+  @@index([category])
+  @@map("news_articles")
+}
+
+model SocialLink {
+  id        String         @id @default(uuid()) @db.Uuid
+  platform  SocialPlatform
+  url       String
+  isEnabled Boolean        @default(true) @map("is_enabled")
+  sortOrder Int            @default(0) @map("sort_order")
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([sortOrder])
+  @@map("social_links")
+}
+
+enum NewsCategory {
+  general
+  council
+  development
+  community
+  event
+  visit
+}
+
+enum SocialPlatform {
+  facebook
+  youtube
+  instagram
+  x
+  tiktok
+  linkedin
+  viber
+  whatsapp
+}
+
+model Document {
+  id            String             @id @default(uuid()) @db.Uuid
+  titleEn       String             @map("title_en")
+  titleDv       String             @map("title_dv")
+  reference     String             @unique
+  category      DocumentCategory   @default(other)
+  documentDate  DateTime           @map("document_date") @db.Date
+  descriptionEn String             @default("") @map("description_en")
+  descriptionDv String             @default("") @map("description_dv")
+  visibility    DocumentVisibility @default(internal)
+  file          String?
+  fileName      String?            @map("file_name")
+  mimeType      String?            @map("mime_type")
+  size          Int?
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([visibility, documentDate(sort: Desc)])
+  @@index([category])
+  @@map("documents")
+}
+
+enum DocumentCategory {
+  guideline
+  regulation
+  policy
+  council_publication
+  wdc_publication
+  form
+  circular
+  official_notice
+  manual
+  other
+}
+
+enum DocumentVisibility {
+  public
+  restricted
+  internal
+}
+
+model MediaAsset {
+  id        String    @id @default(uuid()) @db.Uuid
+  title     String
+  file      String
+  fileName  String    @map("file_name")
+  mimeType  String    @map("mime_type")
+  size      Int
+  kind      MediaKind @default(other)
+  altText   String    @default("") @map("alt_text")
+  caption   String    @default("")
+  credit    String    @default("")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  galleryItems GalleryItem[]
+  pageHeroes   PageHero[]
+
+  @@index([kind, createdAt(sort: Desc)])
+  @@map("media_assets")
+}
+
+enum MediaKind {
+  image
+  video
+  other
+}
+
+model Report {
+  id            String     @id @default(uuid()) @db.Uuid
+  titleEn       String     @map("title_en")
+  titleDv       String     @map("title_dv")
+  type          ReportType @default(other)
+  periodStart   DateTime   @map("period_start") @db.Date
+  periodEnd     DateTime?  @map("period_end") @db.Date
+  summaryEn     String     @default("") @map("summary_en")
+  summaryDv     String     @default("") @map("summary_dv")
+  isPublished   Boolean    @default(false) @map("is_published")
+  publishedDate DateTime   @default(now()) @map("published_date") @db.Date
+  file          String?
+  fileName      String?    @map("file_name")
+  mimeType      String?    @map("mime_type")
+  size          Int?
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([isPublished, publishedDate(sort: Desc)])
+  @@index([type])
+  @@map("reports")
+}
+
+enum ReportType {
+  six_monthly
+  annual
+  development_plan
+  wdc
+  lga
+  project_progress
+  other
+}
+
+model ProjectUpdate {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  progress  Int      @default(0)
+  noteEn    String   @default("") @map("note_en")
+  noteDv    String   @default("") @map("note_dv")
+  date      DateTime @default(now()) @map("update_date") @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, date(sort: Desc)])
+  @@map("project_updates")
+}
+
+model Event {
+  id            String        @id @default(uuid()) @db.Uuid
+  titleEn       String        @map("title_en")
+  titleDv       String        @map("title_dv")
+  descriptionEn String        @default("") @map("description_en")
+  descriptionDv String        @default("") @map("description_dv")
+  category      EventCategory @default(other)
+  eventDate     DateTime      @map("event_date") @db.Date
+  startTime     String        @default("") @map("start_time")
+  endTime       String        @default("") @map("end_time")
+  location      String        @default("")
+  isPublished   Boolean       @default(false) @map("is_published")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  galleries     Gallery[]
+
+  @@index([isPublished, eventDate(sort: Desc)])
+  @@index([category])
+  @@map("events")
+}
+
+enum EventCategory {
+  community
+  cultural
+  sports
+  official
+  workshop
+  other
+}
+
+model Service {
+  id                   String   @id @default(uuid()) @db.Uuid
+  nameEn               String   @map("name_en")
+  nameDv               String   @map("name_dv")
+  descriptionEn        String   @default("") @map("description_en")
+  descriptionDv        String   @default("") @map("description_dv")
+  eligibilityEn        String   @default("") @map("eligibility_en")
+  eligibilityDv        String   @default("") @map("eligibility_dv")
+  requiredDocumentsEn  String   @default("") @map("required_documents_en")
+  requiredDocumentsDv  String   @default("") @map("required_documents_dv")
+  procedureEn          String   @default("") @map("procedure_en")
+  procedureDv          String   @default("") @map("procedure_dv")
+  feesEn               String   @default("") @map("fees_en")
+  feesDv               String   @default("") @map("fees_dv")
+  processingTimeEn     String   @default("") @map("processing_time_en")
+  processingTimeDv     String   @default("") @map("processing_time_dv")
+  departmentEn         String   @default("") @map("department_en")
+  departmentDv         String   @default("") @map("department_dv")
+  contactEmail         String   @default("") @map("contact_email")
+  contactPhone         String   @default("") @map("contact_phone")
+  onlineUrl            String   @default("") @map("online_url")
+  isPublished          Boolean  @default(false) @map("is_published")
+  sortOrder            Int      @default(0) @map("sort_order")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([isPublished, sortOrder])
+  @@map("services")
+}
+
+model Gallery {
+  id            String        @id @default(uuid()) @db.Uuid
+  titleEn       String        @map("title_en")
+  titleDv       String        @map("title_dv")
+  descriptionEn String        @default("") @map("description_en")
+  descriptionDv String        @default("") @map("description_dv")
+  eventId       String?       @map("event_id") @db.Uuid
+  date          DateTime      @default(now()) @map("gallery_date") @db.Date
+  isPublished   Boolean       @default(false) @map("is_published")
+  sortOrder     Int           @default(0) @map("sort_order")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  event         Event?        @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  items         GalleryItem[]
+
+  @@index([isPublished, date(sort: Desc)])
+  @@map("galleries")
+}
+
+model GalleryItem {
+  id           String      @id @default(uuid()) @db.Uuid
+  galleryId    String      @map("gallery_id") @db.Uuid
+  mediaAssetId String      @map("media_asset_id") @db.Uuid
+  captionEn    String      @default("") @map("caption_en")
+  captionDv    String      @default("") @map("caption_dv")
+  altText      String      @default("") @map("alt_text")
+  sortOrder    Int         @default(0) @map("sort_order")
+  gallery      Gallery     @relation(fields: [galleryId], references: [id], onDelete: Cascade)
+  mediaAsset   MediaAsset  @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+
+  @@index([galleryId, sortOrder])
+  @@map("gallery_items")
+}
+
+// Review state for unpublished content; published content is flagged on its own row.
+model WorkflowState {
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id") @db.Uuid
+  status     String
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@id([entityType, entityId])
+  @@index([status, updatedAt])
+  @@map("workflow_states")
+}
+
+model WorkflowAction {
+  id         String   @id @default(uuid()) @db.Uuid
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id") @db.Uuid
+  action     String
+  fromStatus String   @map("from_status")
+  toStatus   String   @map("to_status")
+  comment    String   @default("")
+  userId     String?  @map("user_id") @db.Uuid
+  username   String
+  snapshot   Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([entityType, entityId, createdAt(sort: Desc)])
+  @@map("workflow_actions")
+}
+
+// Optional overrides for a page's header. A page without a row uses the built-in design.
+model PageHero {
+  page           String      @id
+  mode           String      @default("none")
+  mediaAssetId   String?     @map("media_asset_id") @db.Uuid
+  videoUrl       String      @default("") @map("video_url")
+  height         String      @default("default")
+  background     String      @default("")
+  textColor      String      @default("") @map("text_color")
+  overlayColor   String      @default("#0c1f2a") @map("overlay_color")
+  overlayOpacity Int         @default(65) @map("overlay_opacity")
+  focalX         Int         @default(50) @map("focal_x")
+  focalY         Int         @default(50) @map("focal_y")
+  titleEn        String      @default("") @map("title_en")
+  titleDv        String      @default("") @map("title_dv")
+  descriptionEn  String      @default("") @map("description_en")
+  descriptionDv  String      @default("") @map("description_dv")
+  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  mediaAsset     MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+
+  @@map("page_heroes")
+}
+
+enum PageKey {
+  home
+  about
+}
+
+enum PublicationCategory {
+  law
+  regulation
+  guideline
+  announcement
+}
+
+enum AnnouncementType {
+  general
+  announcement
+  notices
+  press_releases
+  for_rent
+  seeking_to_rent
+  tournaments
+  procurement_tender
+}
+
+model Announcement {
+  id                   String                 @id @default(uuid()) @db.Uuid
+  announcementNumber   String                 @unique @map("announcement_number")
+  titleEn              String                 @map("title_en")
+  titleDv              String                 @map("title_dv")
+  type                 AnnouncementType
+  summaryEn            String                 @default("") @map("summary_en")
+  summaryDv            String                 @default("") @map("summary_dv")
+  bodyEn               String                 @default("") @map("body_en")
+  bodyDv               String                 @default("") @map("body_dv")
+  publishedDate        DateTime               @default(now()) @map("published_date") @db.Date
+  deadline             DateTime?              @map("deadline") @db.Timestamptz(6)
+  registrationDeadline DateTime?              @map("registration_deadline") @db.Timestamptz(6)
+  tagsEn               String[]               @default([]) @map("tags_en")
+  tagsDv               String[]               @default([]) @map("tags_dv")
+  createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  attachments          AnnouncementAttachment[]
+  forms                RegistrationForm[]     @relation("AnnouncementForms")
+
+  @@index([type])
+  @@index([publishedDate(sort: Desc)])
+  @@map("announcements")
+}
+
+model AnnouncementAttachment {
+  id             String       @id @default(uuid()) @db.Uuid
+  announcementId String       @map("announcement_id") @db.Uuid
+  name           String
+  file           String
+  mimeType       String       @map("mime_type")
+  size           Int
+  sortOrder      Int          @default(0) @map("sort_order")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  @@index([announcementId, sortOrder])
+  @@map("announcement_attachments")
+}
+
+enum PublicationStatus {
+  in_force
+  amended
+  repealed
+  open_consultation
+  draft
+}
+
+enum ProjectSector {
+  transport
+  energy
+  water
+  education
+  health
+  public_buildings
+  digital
+}
+
+enum ProjectStatus {
+  on_track
+  delayed
+  completed
+  at_risk
+}
+
+enum MilestoneStatus {
+  complete
+  in_progress
+  not_started
+  delayed
+}
+
+enum FontSlot {
+  title
+  subtitle
+  heading
+  body
+  dhivehi
+}
+
+enum FormStatus {
+  draft
+  open
+  closed
+}
+
+model SittingAttachment {
+  id        String   @id @default(uuid()) @db.Uuid
+  sittingId String   @map("sitting_id") @db.Uuid
+  name      String
+  file      String
+  mimeType  String   @map("mime_type")
+  size      Int
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  sitting   Sitting  @relation(fields: [sittingId], references: [id], onDelete: Cascade)
+
+  @@index([sittingId, sortOrder])
+  @@map("sitting_attachments")
+}
+
+// One box on the organisation chart: a person or a unit, with their role under the name.
+model OrgUnit {
+  id        String    @id @default(uuid()) @db.Uuid
+  nameEn    String    @map("name_en")
+  nameDv    String    @map("name_dv")
+  roleEn    String    @default("") @map("role_en")
+  roleDv    String    @default("") @map("role_dv")
+  parentId  String?   @map("parent_id") @db.Uuid
+  sortOrder Int       @default(0) @map("sort_order")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  parent    OrgUnit?  @relation("OrgUnitChildren", fields: [parentId], references: [id], onDelete: Restrict)
+  children  OrgUnit[] @relation("OrgUnitChildren")
+
+  @@index([parentId, sortOrder])
+  @@map("org_units")
+}
