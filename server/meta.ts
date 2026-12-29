@@ -3,6 +3,8 @@
 // such as WhatsApp, Messenger, Facebook and X do not run the app's JavaScript,
 // so these tags must be in the HTML they receive.
 
+export type ShareLanguage = 'dv' | 'en';
+
 export interface SiteMetaRow {
   siteNameEn?: string | null;
   siteNameDv?: string | null;
@@ -13,6 +15,13 @@ export interface SiteMetaRow {
   logoFile?: string | null;
   shareImageFile?: string | null;
   primaryColor?: string | null;
+  shareLanguage?: string | null;
+}
+
+export interface HeadMetaPage {
+  title: string;
+  description?: string | null;
+  imageUrl?: string | null;
 }
 
 export interface HeadMeta {
@@ -24,10 +33,25 @@ export interface HeadMeta {
   themeColor: string | null;
   faviconHref: string | null;
   faviconType: string | null;
+  locale: string | null;
 }
 
 const RASTER_IMAGE = /\.(png|jpe?g|webp)$/i;
 const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+/** Dhivehi is the default language for link previews; admins can switch to English. */
+export function shareLanguageOf(row: SiteMetaRow | null | undefined): ShareLanguage {
+  return row?.shareLanguage === 'en' ? 'en' : 'dv';
+}
+
+function clean(value: string | null | undefined): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/** Picks the requested language first and falls back to the other language if empty. */
+export function pickLanguage(lang: ShareLanguage, en: string | null | undefined, dv: string | null | undefined): string {
+  return lang === 'dv' ? clean(dv) || clean(en) : clean(en) || clean(dv);
+}
 
 /** MIME type for a favicon, chosen from the stored file extension. */
 export function faviconMime(fileName: string): string {
@@ -39,14 +63,6 @@ export function faviconMime(fileName: string): string {
   return 'image/png';
 }
 
-function clean(value: string | null | undefined): string {
-  return typeof value === 'string' ? value.trim() : '';
-}
-
-function pick(en: string | null | undefined, dv: string | null | undefined): string {
-  return clean(en) || clean(dv);
-}
-
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -56,9 +72,18 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-/** Returns null when there is nothing configured to inject (keep the template as-is). */
-export function buildHeadMeta(row: SiteMetaRow | null, origin: string): HeadMeta | null {
-  if (!row) return null;
+/**
+ * Builds the head metadata for a page. `page` overrides the title/description/
+ * image for content pages (e.g. "Announcements - <title>"); without it the
+ * site-level sharing defaults are used. Returns null when there is nothing
+ * configured to inject (keep the template as-is).
+ */
+export function buildHeadMeta(
+  row: SiteMetaRow | null,
+  origin: string,
+  path = '/',
+  page: HeadMetaPage | null = null
+): HeadMeta | null {
   let base: string;
   try {
     base = new URL(origin).origin;
@@ -66,25 +91,32 @@ export function buildHeadMeta(row: SiteMetaRow | null, origin: string): HeadMeta
     return null;
   }
 
-  const siteName = pick(row.siteNameEn, row.siteNameDv) || null;
-  const description = pick(row.taglineEn, row.taglineDv) || pick(row.footerBlurbEn, row.footerBlurbDv) || null;
+  const lang = shareLanguageOf(row);
+  const siteName = row ? pickLanguage(lang, row.siteNameEn, row.siteNameDv) || null : null;
+  const defaultDescription = row
+    ? pickLanguage(lang, row.taglineEn, row.taglineDv) || pickLanguage(lang, row.footerBlurbEn, row.footerBlurbDv) || null
+    : null;
 
   // Only raster images work as link previews on the common social platforms.
-  const shareName = clean(row.shareImageFile);
-  const logoName = clean(row.logoFile);
+  const shareName = clean(row?.shareImageFile);
+  const logoName = clean(row?.logoFile);
   const imageFile = shareName || (RASTER_IMAGE.test(logoName) ? logoName : '');
-  const imageUrl = imageFile ? `${base}/api/logos/${encodeURIComponent(imageFile)}` : null;
+  const defaultImageUrl = imageFile ? `${base}/api/logos/${encodeURIComponent(imageFile)}` : null;
 
-  const color = clean(row.primaryColor);
+  const color = clean(row?.primaryColor);
   const themeColor = HEX_COLOR.test(color) ? color : null;
-
-  // An uploaded site logo becomes the browser tab icon (favicon). Without a
-  // logo the template's bundled /favicon.svg stays in place.
   const faviconHref = logoName ? `${base}/api/logos/${encodeURIComponent(logoName)}` : null;
   const faviconType = logoName ? faviconMime(logoName) : null;
+  const locale = lang === 'dv' ? 'dv_MV' : 'en_US';
 
-  if (!siteName && !description && !imageUrl && !themeColor && !faviconHref) return null;
-  return { title: siteName, description, siteName, imageUrl, url: `${base}/`, themeColor, faviconHref, faviconType };
+  const title = (page ? page.title : siteName) || null;
+  const description = (page?.description !== undefined ? clean(page.description) : defaultDescription) || null;
+  const imageUrl = clean(page?.imageUrl) || defaultImageUrl;
+  const cleanPath = path.startsWith('/') ? path.split('?')[0] || '/' : `/${path}`;
+  const url = `${base}${cleanPath === '/' ? '/' : cleanPath}`;
+
+  if (!title && !description && !imageUrl && !themeColor && !faviconHref) return null;
+  return { title, description, siteName, imageUrl, url, themeColor, faviconHref, faviconType, locale };
 }
 
 function metaTag(attribute: 'name' | 'property', key: string, content: string): string {
@@ -128,6 +160,7 @@ export function injectHeadMeta(html: string, meta: HeadMeta | null): string {
     if (meta.description) extra.push(metaTag('property', 'og:description', meta.description));
     extra.push(metaTag('property', 'og:url', meta.url));
     if (meta.imageUrl) extra.push(metaTag('property', 'og:image', meta.imageUrl));
+    if (meta.locale) extra.push(metaTag('property', 'og:locale', meta.locale));
 
     extra.push(metaTag('name', 'twitter:card', meta.imageUrl ? 'summary_large_image' : 'summary'));
     extra.push(metaTag('name', 'twitter:title', meta.title));
@@ -139,7 +172,7 @@ export function injectHeadMeta(html: string, meta: HeadMeta | null): string {
 
   if (extra.length > 0) {
     const block = extra.join('\n    ');
-    if (/<!--\s*site-meta\s*-->/i.test(out)) {
+    if (/<!--\s*site-meta\s*-->/i.test(html) || /<!--\s*site-meta\s*-->/i.test(out)) {
       out = out.replace(/<!--\s*site-meta\s*-->/i, () => block);
     } else {
       out = out.replace(/<\/head>/i, () => `  ${block}\n</head>`);

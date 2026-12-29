@@ -51,8 +51,8 @@ Files already prepared in the repository:
 | File | Purpose |
 | --- | --- |
 | `functions/api/[[path]].js` | Pages Function that proxies every `/api/*` request (method, headers, body, cookies) to `API_ORIGIN`. |
-| `functions/_middleware.js` | Rewrites `/` and `/index.html` so the site title, description and social-share tags reflect the current Site settings (crawlers do not run the app's JavaScript). Everything else passes through. |
-| `public/_routes.json` | Copied into `dist/` by `vite build`; tells Pages to invoke Functions only for `/api/*`, `/` and `/index.html`, so all other requests stay free static traffic. |
+| `functions/_middleware.js` | Rewrites HTML page responses so the title, description, favicon and social-share tags match the requested page. For public paths it calls the API's `/api/share-meta` endpoint (content type + title + excerpt in the configured sharing language, Dhivehi by default). Static assets and `/api/*` pass through. |
+| `public/_routes.json` | Copied into `dist/` by `vite build`; invokes Functions for page routes and `/api/*`, while excluding built static assets (`/assets/*`, favicon and common image files) so they stay free static traffic. |
 
 ---
 
@@ -190,13 +190,22 @@ In the browser:
 4. Open a private draft's attachment URL while signed out and confirm `404`.
 
 In the Cloudflare dashboard → Pages project → **Functions → Invocation routes**,
-confirm the include rules are `/api/*`, `/` and `/index.html` (from
-`dist/_routes.json`), so static files under `/assets/*` never invoke a Function.
-Also check the page source (View Source, not Inspect) contains
-`<title>Your site name</title>` and `og:title` / `og:description` / `og:image`
-tags from the Site settings.
+confirm the generated rules include `/*` and exclude static files such as
+`/assets/*` and `/favicon.svg` (from `dist/_routes.json`), so those assets never
+invoke a Function. Also check the page source (View Source, not Inspect) contains
+the expected `<title>` and `og:title` / `og:description` / `og:image` tags — for
+example `/announcements/<id>` should show `<title>Announcements - …</title>` (or
+the Dhivehi equivalent when the sharing language is Dhivehi).
 
 ---
+
+## 4a. Backups when using Pages
+
+**Admin → Backup & restore** is served by the VPS API, so it works with the
+Cloudflare Pages frontend too. Cloudflare limits request bodies to 100 MB on
+Free/Pro plans, so a backup archive larger than that must be restored through
+the VPS origin hostname (or directly on the server), not through the Pages
+domain.
 
 ## 5. How it behaves, limits and costs
 

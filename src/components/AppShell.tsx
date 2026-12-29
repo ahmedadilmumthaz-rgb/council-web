@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Menu, X, Landmark, Languages, ExternalLink, ChevronDown, Facebook, Youtube, Instagram, Linkedin, Twitter, Globe } from 'lucide-react';
 import { layoutNav } from '../lib/nav';
-import { navigate, type Route } from '../lib/router';
+import { navigate, navigateHref, type Route } from '../lib/router';
 import { useLang } from '../lib/i18n';
 import type { NavItem, SiteBranding, SocialLink } from '../lib/types';
 
@@ -32,11 +32,7 @@ function goHref(href: string, external: boolean) {
     window.open(href, '_blank', 'noopener,noreferrer');
     return;
   }
-  if (href.startsWith('#')) {
-    window.location.hash = href;
-    return;
-  }
-  window.location.hash = `#${href.replace(/^\/+/, '')}`;
+  navigateHref(href);
 }
 
 function hrefRoute(href: string): string {

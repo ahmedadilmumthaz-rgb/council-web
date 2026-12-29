@@ -10,5 +10,6 @@ export const defaultBranding: SiteBranding = {
   footerBlurb: { en: '', dv: '' },
   logo: null,
   shareImage: null,
+  shareLanguage: 'dv',
   colorScheme: { primary: '', secondary: '' },
 };

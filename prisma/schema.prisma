@@ -126,6 +126,8 @@ model SiteSetting {
   secondaryColor    String?  @map("secondary_color")
   shareImageFile    String?  @map("share_image_file")
   shareImageName    String?  @map("share_image_name")
+  // Language used for link previews on social media / messaging apps: 'dv' (default) or 'en'.
+  shareLanguage     String   @default("dv") @map("share_language")
 
   @@map("site_settings")
 }

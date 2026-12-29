@@ -688,6 +688,9 @@ export const STRINGS = {
   'gov.mediaKind.video': { en: 'Video', dv: 'ވީޑިއޯ' },
   'gov.mediaKind.other': { en: 'Other', dv: 'އެހެން' },
   'reports.title': { en: 'Reports & Transparency', dv: 'ރިޕޯޓްތައް އަދި ޝަފްފާފްކަން' },
+  'reports.details': { en: "Details", dv: "ތަފްޞީލު" },
+  'reports.back': { en: "Back to reports", dv: "ރިޕޯޓުތަކަށް އެނބުރިދާށި" },
+  'reports.notFound': { en: "Report not found.", dv: "ރިޕޯޓް ނުފެންނެވިއެވެ." },
   'reports.subtitle': { en: 'Official reports of the Council, WDC and development progress.', dv: 'ކައުންސިލް، އަންހެނުންގެ ތަރައްޤީގެ ކޮމިޓީ އަދި ތަރައްޤީގެ ރަސްމީ ރިޕޯޓްތައް.' },
   'reports.empty': { en: 'No reports published yet.', dv: 'އަދި ރިޕޯޓެއް ޝާއިޢުކުރެވިފައެއް ނުވޭ.' },
   'reports.download': { en: 'Download', dv: 'ޑައުންލޯޑް' },
@@ -947,6 +950,7 @@ export const STRINGS = {
 
   'admin.tab.branding': { en: 'Site settings', dv: 'ސައިޓް ސެޓިންގްސް' },
   'admin.tab.translation': { en: 'Translation', dv: 'ތަރުވްހކާ' },
+  'admin.tab.backup': { en: 'Backup & restore', dv: 'ބެކަޕް އަދި ރީސްޓޯ' },
   'admin.tab.nav': { en: 'Navigation', dv: 'ނެވިގޭޝަން' },
 
   'admin.branding.title': { en: 'Site settings', dv: 'ސައިޓް ސެޓިންގްސް' },

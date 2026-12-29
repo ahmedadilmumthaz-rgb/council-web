@@ -87,6 +87,7 @@ import {
 } from '../auth';
 import { audit } from '../audit';
 import { organisationRouter } from './organisation';
+import { backupRouter } from './backup';
 import { decryptSecret, encryptSecret } from '../secrets';
 import {
   DEFAULT_TRANSLATION_MODELS,
@@ -315,6 +316,7 @@ for (const type of Object.keys(WORKFLOW_TYPES)) {
 }
 adminRouter.use('/workflow', workflowRouter);
 adminRouter.use('/organisation', organisationRouter);
+adminRouter.use('/backup', backupRouter);
 adminRouter.use(
   '/agenda-items',
   workflowChildGuard('sittings', 'sittingId', async (id) => (await prisma.sittingAgendaItem.findUnique({ where: { id } }))?.sittingId),
@@ -782,6 +784,8 @@ function optColor(raw: unknown, label: string): string | null {
   return `#${hex.toLowerCase()}`;
 }
 
+const SHARE_LANGUAGES = ['dv', 'en'] as const;
+
 function brandingData(body: Body) {
   return {
     siteNameEn: optText(body.siteNameEn, 'Site name (English)'),
@@ -799,6 +803,7 @@ function brandingData(body: Body) {
     footerBlurbDv: optText(body.footerBlurbDv, 'Footer text (Dhivehi)', 500),
     primaryColor: optColor(body.primaryColor, 'Primary color'),
     secondaryColor: optColor(body.secondaryColor, 'Secondary color'),
+    shareLanguage: body.shareLanguage === undefined ? 'dv' : oneOf(body, 'shareLanguage', SHARE_LANGUAGES, 'Link sharing language'),
   };
 }
 

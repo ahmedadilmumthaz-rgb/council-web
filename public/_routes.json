@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/api/*", "/", "/index.html"],
-  "exclude": []
+  "include": ["/*"],
+  "exclude": ["/assets/*", "/favicon.svg", "/*.png", "/*.jpg", "/*.jpeg", "/*.webp", "/*.svg", "/*.ico", "/*.txt"]
 }

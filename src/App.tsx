@@ -20,6 +20,7 @@ import { NewsPage } from '@/pages/NewsPage';
 import { NewsDetailPage } from '@/pages/NewsDetailPage';
 import { DocumentsPage } from '@/pages/DocumentsPage';
 import { ReportsPage } from '@/pages/ReportsPage';
+import { ReportDetailPage } from '@/pages/ReportDetailPage';
 import { EventsPage } from '@/pages/EventsPage';
 import { EventDetailPage } from '@/pages/EventDetailPage';
 import { GalleriesPage } from '@/pages/GalleriesPage';
@@ -30,11 +31,11 @@ import { PublicationDetail } from '@/pages/PublicationDetail';
 import { AdminPage } from '@/pages/admin/AdminPage';
 import { Drawer } from '@/components/Drawer';
 import { LoadingState, ErrorState } from '@/pages/LoadingState';
-import { currentRoute, navigate, type Route } from '@/lib/router';
-import { fetchPublications, fetchProjects, fetchMilestones, fetchSettings, fetchPages, fetchAnnouncements, fetchPeople, fetchCommittees, fetchSittings, fetchResolutions, fetchNews, fetchDocuments, fetchReports, fetchEvents, fetchServices, fetchGalleries, fetchHeroes } from '@/lib/api';
+import { currentRoute, navigate, routeToPath, type Route } from '@/lib/router';
+import { fetchPublications, fetchProjects, fetchMilestones, fetchSettings, fetchPages, fetchAnnouncements, fetchPeople, fetchCommittees, fetchSittings, fetchResolutions, fetchNews, fetchDocuments, fetchReports, fetchShareMeta, fetchEvents, fetchServices, fetchGalleries, fetchHeroes } from '@/lib/api';
 import { applySiteFonts } from '@/lib/font';
 import { applyBrandColors } from '@/lib/colors';
-import { applyDocumentMeta } from '@/lib/meta';
+import { applyDocumentMeta, applyShareMeta } from '@/lib/meta';
 import { useLang } from '@/lib/i18n';
 import type { Announcement, Committee, Document, Event, Gallery, Milestone, NavItem, NewsArticle, PageHeroSettings, Person, Project, Publication, Report, Resolution, Service, SiteBranding, SitePages, Sitting, SocialLink } from '@/lib/types';
 
@@ -70,14 +71,44 @@ function App() {
   const onAdmin = route === 'admin';
 
   useEffect(() => {
-    const onHash = () => {
+    // Old hash links (#/announcements/<id>) are moved to clean path URLs so the
+    // address bar can be shared with crawlers (which do not receive #fragments).
+    if (window.location.hash && (window.location.pathname === '/' || window.location.pathname === '/index.html')) {
+      const initial = currentRoute();
+      if (initial !== 'not-found') window.history.replaceState({}, '', routeToPath(initial));
+    }
+    const onLocation = () => {
       setRoute(currentRoute());
       setCommentNote(false);
       window.scrollTo({ top: 0 });
     };
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    window.addEventListener('popstate', onLocation);
+    window.addEventListener('hashchange', onLocation);
+    return () => {
+      window.removeEventListener('popstate', onLocation);
+      window.removeEventListener('hashchange', onLocation);
+    };
   }, []);
+
+  // Page-specific share preview and tab title come from the server so they
+  // match exactly what social/messenger crawlers receive.
+  useEffect(() => {
+    if (onAdmin || route === 'not-found') {
+      applyDocumentMeta(branding);
+      return;
+    }
+    let active = true;
+    fetchShareMeta(routeToPath(route))
+      .then((meta) => {
+        if (active) applyShareMeta(meta);
+      })
+      .catch(() => {
+        // Built-in / site-wide defaults from applyDocumentMeta remain in place.
+      });
+    return () => {
+      active = false;
+    };
+  }, [route, onAdmin, branding]);
 
   useEffect(() => {
     // Settings (fonts + branding + nav) are independent of records.
@@ -207,6 +238,9 @@ function App() {
     content = <DocumentsPage documents={data.documents} />;
   } else if (route === 'reports') {
     content = <ReportsPage reports={data.reports} />;
+  } else if (route.startsWith('report-')) {
+    const id = route.slice('report-'.length);
+    content = <ReportDetailPage report={data.reports.find((r) => r.id === id)} />;
   } else if (route === 'events') {
     content = <EventsPage events={data.events} />;
   } else if (route.startsWith('event-')) {

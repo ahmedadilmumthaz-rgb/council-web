@@ -2,7 +2,8 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { buildHeadMeta, injectHeadMeta } from './meta';
+import { injectHeadMeta } from './meta';
+import { buildHeadMetaForPath } from './share';
 import { assertServerConfig, env } from './env';
 import { FONT_DIR } from './fonts';
 import { LOGO_DIR } from './branding';
@@ -129,7 +130,8 @@ if (existsSync(distDir)) {
       ]);
       const host = req.get('host') ?? 'localhost';
       const origin = /^[a-z0-9.\-:[\]]+$/i.test(host) ? `${req.protocol}://${host}` : 'http://localhost';
-      const html = injectHeadMeta(template, buildHeadMeta(row, origin));
+      const meta = await buildHeadMetaForPath(row, origin, req.path);
+      const html = injectHeadMeta(template, meta);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Cache-Control', 'no-cache');
       res.send(html);

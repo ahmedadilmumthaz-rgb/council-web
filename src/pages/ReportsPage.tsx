@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Download, FileText } from 'lucide-react';
 import { formatDate } from '../lib/format';
 import { useLang } from '../lib/i18n';
+import { navigate } from '../lib/router';
 import type { Report, ReportType } from '../lib/types';
 import { ErrorState } from './LoadingState';
 import { PageHero } from '../components/PageHero';
@@ -43,7 +44,13 @@ export function ReportsPage({ reports }: { reports: Report[] }) {
                   <FileText size={18} />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="font-display font-semibold text-ink-900">{pick(report.titleEn, report.titleDv)}</p>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`report-${report.id}`)}
+                    className="text-start font-display font-semibold text-ink-900 hover:text-primary-700 hover:underline"
+                  >
+                    {pick(report.titleEn, report.titleDv)}
+                  </button>
                   <p className="mt-1 text-xs text-ink-500">
                     {t((`gov.reportType.${report.type}`) as never)} · {formatDate(report.periodStart, lang)}
                     {report.periodEnd ? ` – ${formatDate(report.periodEnd, lang)}` : ''}
@@ -53,20 +60,29 @@ export function ReportsPage({ reports }: { reports: Report[] }) {
                   )}
                 </div>
               </div>
-              {report.file ? (
-                <a
-                  href={report.file.url}
-                  download
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-primary-700 px-4 py-2 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-800"
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigate(`report-${report.id}`)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-semibold text-primary-700 ring-1 ring-primary-200 transition-colors hover:bg-primary-50"
                 >
-                  <Download size={15} />
-                  {t('reports.download')}
-                </a>
-              ) : (
-                <span className="mt-3 inline-block text-xs text-ink-400">{t('documents.noFile')}</span>
-              )}
+                  {t('reports.details')}
+                </button>
+                {report.file ? (
+                  <a
+                    href={report.file.url}
+                    download
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-primary-700 px-4 py-2 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-800"
+                  >
+                    <Download size={15} />
+                    {t('reports.download')}
+                  </a>
+                ) : (
+                  <span className="inline-block text-xs text-ink-400">{t('documents.noFile')}</span>
+                )}
+              </div>
             </div>
           ))}
         </div>

@@ -13,6 +13,7 @@ import { PeopleManager } from './PeopleManager';
 import { LoadingState } from '../LoadingState';
 import { BrandingPanel } from './BrandingPanel';
 import { TranslationPanel } from './TranslationPanel';
+import { BackupPanel } from './BackupPanel';
 import { BrandFontsPanel } from './BrandFontsPanel';
 import { FormsManager } from './FormsManager';
 import { MenuBuilder } from './MenuBuilder';
@@ -191,7 +192,7 @@ function LoginPanel({ onSuccess }: { onSuccess: (user: AdminUser) => void }) {
   );
 }
 
-type AdminTab = 'publications' | 'announcements' | 'projects' | 'forms' | 'home' | 'about' | 'branding' | 'nav' | 'fonts' | 'users' | 'audit' | 'people' | 'structure' | 'terms' | 'committees' | 'sittings' | 'resolutions' | 'news' | 'social' | 'documents' | 'media' | 'reports' | 'events' | 'services' | 'galleries' | 'review' | 'hero' | 'translation';
+type AdminTab = 'publications' | 'announcements' | 'projects' | 'forms' | 'home' | 'about' | 'branding' | 'nav' | 'fonts' | 'users' | 'audit' | 'people' | 'structure' | 'terms' | 'committees' | 'sittings' | 'resolutions' | 'news' | 'social' | 'documents' | 'media' | 'reports' | 'events' | 'services' | 'galleries' | 'review' | 'hero' | 'translation' | 'backup';
 
 function AdminWorkspace({
   onSettingsChanged,
@@ -209,6 +210,9 @@ function AdminWorkspace({
   const { t } = useLang();
   const permissions = currentUser?.permissions ?? [];
   const [tab, setTab] = useState<AdminTab>('publications');
+  // Bumped when the already-active top tab is clicked again, remounting that
+  // tab's panel so it returns to its main list page (e.g. closes an edit form).
+  const [tabReset, setTabReset] = useState(0);
 
   const isSuperAdmin = currentUser?.roleKey === 'SUPER_ADMIN';
   const tabs: { value: AdminTab; permission?: string; anyPermission?: string[]; superAdmin?: boolean }[] = [
@@ -240,6 +244,7 @@ function AdminWorkspace({
     { value: 'users', permission: 'users.manage' },
     { value: 'audit', permission: 'audit.view' },
     { value: 'translation', superAdmin: true },
+    { value: 'backup', superAdmin: true },
   ];
 
   const visible = tabs.filter(
@@ -250,6 +255,11 @@ function AdminWorkspace({
   );
   const active: AdminTab = visible.some((item) => item.value === tab) ? tab : visible[0]?.value ?? 'publications';
 
+  const chooseTab = (value: AdminTab) => {
+    if (value === active) setTabReset((count) => count + 1);
+    setTab(value);
+  };
+
   return (
     <PermissionsContext.Provider value={permissions}>
     <div>
@@ -257,7 +267,7 @@ function AdminWorkspace({
         {visible.map((item) => (
           <button
             key={item.value}
-            onClick={() => setTab(item.value)}
+            onClick={() => chooseTab(item.value)}
             className={`rounded-full px-4 py-2 text-sm font-medium transition-all ${
               active === item.value ? 'bg-white text-primary-800 shadow-card' : 'text-ink-600 hover:text-ink-900'
             }`}
@@ -266,6 +276,7 @@ function AdminWorkspace({
           </button>
         ))}
       </div>
+      <div key={`${active}-${tabReset}`}>
       {active === 'publications' && <PublicationsManager />}
       {active === 'announcements' && <AnnouncementsManager />}
       {active === 'projects' && <ProjectsManager />}
@@ -294,6 +305,8 @@ function AdminWorkspace({
       {active === 'users' && <UsersManager />}
       {active === 'audit' && <AuditViewer />}
       {active === 'translation' && isSuperAdmin && <TranslationPanel />}
+      {active === 'backup' && isSuperAdmin && <BackupPanel />}
+      </div>
     </div>
     </PermissionsContext.Provider>
   );

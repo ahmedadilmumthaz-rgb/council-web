@@ -3,6 +3,7 @@ import type {
   AdminSession,
   AdminUser,
   Announcement,
+  BackupRestoreSummary,
   AnnouncementInput,
   Appointment,
   AppointmentInput,
@@ -69,6 +70,7 @@ import type {
   Resolution,
   Service,
   ServiceInput,
+  ShareMeta,
   ResolutionInput,
   ResolutionUpdate,
   ResolutionUpdateInput,
@@ -225,6 +227,11 @@ export async function fetchPeople(): Promise<Person[]> {
 
 export async function fetchStructure(): Promise<OrgChartData> {
   return request<OrgChartData>('/api/structure');
+}
+
+/** Server-built page title/description/social preview metadata for a public path. */
+export async function fetchShareMeta(path: string): Promise<ShareMeta> {
+  return request<ShareMeta>(`/api/share-meta?path=${encodeURIComponent(path)}`);
 }
 
 export async function fetchCommittees(): Promise<Committee[]> {
@@ -653,6 +660,7 @@ export const adminApi = {
           footerBlurbDv: input.footerBlurb.dv,
           primaryColor: input.colorScheme?.primary ?? '',
           secondaryColor: input.colorScheme?.secondary ?? '',
+          shareLanguage: input.shareLanguage === 'en' ? 'en' : 'dv',
         }),
       }),
     uploadLogo: (file: File) => {
@@ -667,6 +675,15 @@ export const adminApi = {
       return request<SiteSettings>('/api/admin/share-image', { method: 'POST', body });
     },
     removeShareImage: () => request<SiteSettings>('/api/admin/share-image', { method: 'DELETE' }),
+  },
+
+  backup: {
+    downloadUrl: '/api/admin/backup',
+    restore: (file: File) => {
+      const body = new FormData();
+      body.append('backup', file);
+      return request<BackupRestoreSummary>('/api/admin/backup/restore', { method: 'POST', body });
+    },
   },
 
   translation: {

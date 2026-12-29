@@ -180,6 +180,21 @@ function AppointmentsEditor({ personId, appointments, terms, onChanged }: { pers
     .filter((term) => term.body === form.body)
     .sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent) || (b.number ?? 0) - (a.number ?? 0));
 
+  // Choosing a term fills the appointment dates from that term (and leaves
+  // them blank for the end date when the term is open-ended).
+  const selectTerm = (termId: string) => {
+    setForm((current) => {
+      const term = terms.find((item) => item.id === termId && item.body === current.body);
+      if (!term) return { ...current, termId };
+      return {
+        ...current,
+        termId,
+        startDate: term.startDate,
+        endDate: term.endDate ?? '',
+      };
+    });
+  };
+
   const add = async () => {
     if (!form.positionEn.trim() && !form.positionDv.trim()) {
       setError(t('admin.people.appointments.positionRequired'));
@@ -239,7 +254,7 @@ function AppointmentsEditor({ personId, appointments, terms, onChanged }: { pers
         <SelectField
           label={t('admin.people.appointments.field.term')}
           value={form.termId}
-          onChange={(v) => update('termId', v)}
+          onChange={selectTerm}
           options={[
             { value: '', label: '—' },
             ...bodyTerms.map((term) => ({

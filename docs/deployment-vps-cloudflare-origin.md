@@ -294,8 +294,9 @@ server {
     ssl_certificate_key /etc/ssl/cloudflare/origin.key;
     ssl_protocols TLSv1.2 TLSv1.3;
 
-    # Largest upload the API accepts is 25 MB (media library).
-    client_max_body_size 26m;
+    # Media uploads are up to 25 MB; CMS backup restore archives can be up to
+    # 250 MB (the API enforces smaller limits on every other upload route).
+    client_max_body_size 260m;
 
     location / {
         proxy_pass http://127.0.0.1:3001;

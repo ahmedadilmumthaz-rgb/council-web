@@ -3,6 +3,7 @@ import { submissionRateLimit } from '../auth';
 import { prisma } from '../prisma';
 import { announcementDto, committeeDto, documentDto, eventDto, galleryDto, milestoneDto, newsArticleDto, pageHeroDto, pageTextsDto, personDto, projectDto, publicationDto, publicRegistrationFormDto, reportDto, resolutionDto, serviceDto, siteSettingsDto, sittingDto, termDto } from '../serialize';
 import { publicStructurePayload } from '../organisation';
+import { buildHeadMetaForPath } from '../share';
 import { parseFormFields, validateSubmissionAnswers, isFormOpen } from '../forms';
 import { ApiError, asObject } from '../validation';
 
@@ -135,6 +136,29 @@ publicRouter.get('/sittings/:id', async (req, res) => {
 // Public organisation chart: only the latest published and approved version.
 publicRouter.get('/structure', async (_req, res) => {
   res.json(await publicStructurePayload());
+});
+
+// Head metadata for link previews (used by the SPA to keep the tab title and
+// meta tags in sync, and by the Cloudflare Pages middleware).
+publicRouter.get('/share-meta', async (req, res) => {
+  const path = typeof req.query.path === 'string' ? req.query.path.slice(0, 500) : '/';
+  const host = req.get('host') ?? 'localhost';
+  const origin = /^[a-z0-9.\-:[\]]+$/i.test(host) ? `${req.protocol}://${host}` : 'http://localhost';
+  const row = await prisma.siteSetting.findUnique({ where: { id: 'site' } });
+  const meta = await buildHeadMetaForPath(row, origin, path);
+  res.json(
+    meta ?? {
+      title: null,
+      description: null,
+      siteName: null,
+      imageUrl: null,
+      url: `${origin}/`,
+      themeColor: null,
+      faviconHref: null,
+      faviconType: null,
+      locale: null,
+    }
+  );
 });
 
 publicRouter.get('/resolutions', async (_req, res) => {

@@ -260,8 +260,24 @@ export function BrandingPanel({
         <p className="mt-1 text-sm text-ink-500">
           Shown when the site link is shared on social media and messaging apps (WhatsApp, Messenger, Viber, X). Use a
           PNG, JPG or WEBP image up to 5 MB, ideally 1200 × 630 px. If no share image is set, the site logo is used when
-          it is a PNG, JPG or WEBP. The preview title is the site name and the description is the tagline.
+          it is a PNG, JPG or WEBP. Shared content pages include the content type and title (for example “Announcements -
+          …” or “Reports - …”); other pages use the site name and tagline.
         </p>
+        <div className="mt-4 max-w-sm">
+          <Field
+            label="Link sharing language"
+            hint="Language used for link previews on social media and messaging apps (titles and descriptions). Dhivehi is the default; content without a Dhivehi version falls back to English."
+          >
+            <select
+              value={form.shareLanguage === 'en' ? 'en' : 'dv'}
+              onChange={(e) => set('shareLanguage', e.target.value === 'en' ? 'en' : 'dv')}
+              className={`${inputClass} appearance-none`}
+            >
+              <option value="dv">Dhivehi (default)</option>
+              <option value="en">English</option>
+            </select>
+          </Field>
+        </div>
         <div className="mt-4 flex flex-wrap items-center gap-4">
           <div className="flex h-24 w-40 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-ink-100 bg-sand-50">
             {form.shareImage ? (

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
+import { unzipSync, strFromU8 } from 'fflate';
 
 const PORT = 3099;
 const BASE = `http://127.0.0.1:${PORT}/api`;
@@ -48,7 +49,7 @@ const prisma = (...args) => execFileSync(process.execPath, ['node_modules/prisma
 /** A browser-like session that remembers its cookie. */
 function client() {
   let cookie = '';
-  return async (path, method = 'GET', body, extraHeaders = {}) => {
+  const call = async (path, method = 'GET', body, extraHeaders = {}) => {
     const headers = { ...extraHeaders };
     const isForm = body instanceof FormData;
     if (body && !isForm) headers['Content-Type'] = 'application/json';
@@ -63,6 +64,8 @@ function client() {
     const raw = await res.text();
     return { status: res.status, body: raw ? JSON.parse(raw) : null };
   };
+  call.cookie = () => cookie;
+  return call;
 }
 
 const visitor = client();
@@ -488,6 +491,192 @@ test('terms: separate numbers per body share one common period', async () => {
   const rightCouncil = await appointment('council', council5.id);
   assert.equal(rightCouncil.status, 201);
   assert.equal(rightCouncil.body.termName, 'Council Term 5');
+});
+
+test('link previews show content type + title in the configured share language', async () => {
+  const baseBranding = {
+    siteNameEn: 'Nellaidhoo Council', siteNameDv: 'ނެލަދޫ ކައުންސިލް',
+    taglineEn: 'Official portal', taglineDv: 'ރަސްމީ ޕޯޓަލް',
+    officeNameEn: '', officeNameDv: '', addressEn: '', addressDv: '', email: '',
+    hoursEn: '', hoursDv: '', footerBlurbEn: '', footerBlurbDv: '',
+    primaryColor: '', secondaryColor: '',
+  };
+  const setShareLanguage = async (shareLanguage) => {
+    const res = await admin('/admin/branding', 'PUT', { ...baseBranding, shareLanguage });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.branding.shareLanguage, shareLanguage);
+  };
+  const shareMeta = async (path) => (await visitor(`/share-meta?path=${encodeURIComponent(path)}`)).body;
+
+  // Dhivehi is the default share language.
+  await setShareLanguage('dv');
+  assert.equal((await admin('/admin/branding', 'PUT', baseBranding)).body.branding.shareLanguage, 'dv');
+
+  const announcementDv = {
+    titleEn: 'Screen Stage Sheet for Job Applicants',
+    titleDv: 'ސްކްރީން ސްޓޭޖް ޝީޓް',
+    summaryEn: 'Shortlist for the interview stage.',
+    summaryDv: 'އިންޓަވިއުގެ މަރުޙަލަށް ހޮވިފައިވާ ފަރާތްތައް.',
+    bodyEn: 'Full body text that should not appear in the title.',
+    bodyDv: 'ފުރިހަމަ ލިޔުން.',
+  };
+  const annRes = await admin('/admin/announcements', 'POST', {
+    announcementNumber: 'SHARE-ANN-1', type: 'general', ...announcementDv,
+    publishedDate: '2026-12-29', tagsEn: [], tagsDv: [],
+  });
+  assert.equal(annRes.status, 201);
+  const annId = annRes.body.id;
+
+  const annDvMeta = await shareMeta(`/announcements/${annId}`);
+  assert.equal(annDvMeta.locale, 'dv_MV');
+  assert.ok(annDvMeta.title.endsWith(` - ${announcementDv.titleDv}`));
+  assert.ok(!annDvMeta.title.includes(announcementDv.titleEn));
+  assert.equal(annDvMeta.description, announcementDv.summaryDv);
+  assert.ok(annDvMeta.url.endsWith(`/announcements/${annId}`));
+
+  const reportDv = {
+    titleEn: '6 Month Report', titleDv: '6 މަސް ރިޕޯޓް',
+    summaryEn: 'Progress report.', summaryDv: 'ކުރިއެރުމުގެ ރިޕޯޓް.',
+  };
+  const reportRes = await admin('/admin/reports', 'POST', {
+    ...reportDv, type: 'six_monthly', periodStart: '2026-01-01', periodEnd: '2026-06-30',
+    isPublished: true, publishedDate: '2026-12-29',
+  });
+  assert.equal(reportRes.status, 201);
+  const reportId = reportRes.body.id;
+  const repDvMeta = await shareMeta(`/reports/${reportId}`);
+  assert.equal(repDvMeta.locale, 'dv_MV');
+  assert.ok(repDvMeta.title.endsWith(` - ${reportDv.titleDv}`));
+  assert.equal(repDvMeta.description, reportDv.summaryDv);
+  assert.ok(repDvMeta.url.endsWith(`/reports/${reportId}`));
+
+  // Admin switches the sharing language to English.
+  await setShareLanguage('en');
+  const annEnMeta = await shareMeta(`/announcements/${annId}`);
+  assert.equal(annEnMeta.title, 'Announcements - Screen Stage Sheet for Job Applicants');
+  assert.equal(annEnMeta.description, 'Shortlist for the interview stage.');
+  assert.equal(annEnMeta.locale, 'en_US');
+  assert.equal(annEnMeta.siteName, 'Nellaidhoo Council');
+  assert.ok(annEnMeta.url.endsWith(`/announcements/${annId}`));
+
+  const repEnMeta = await shareMeta(`/reports/${reportId}`);
+  assert.equal(repEnMeta.title, 'Reports - 6 Month Report');
+  assert.equal(repEnMeta.description, 'Progress report.');
+  assert.ok(repEnMeta.url.endsWith(`/reports/${reportId}`));
+
+  // List pages show the content type label.
+  assert.equal((await shareMeta('/announcements')).title, 'Announcements');
+  assert.equal((await shareMeta('/reports')).title, 'Reports');
+
+  // Unpublished reports are never exposed through sharing metadata.
+  const draftRes = await admin('/admin/reports', 'POST', {
+    titleEn: 'Secret Draft Report', titleDv: 'ސިއްރު ޑްރާފްޓް', type: 'annual',
+    periodStart: '2026-01-01', summaryEn: 'Not for the public.', summaryDv: 'އާންމުންނަށް ނުދައްކާ.', isPublished: false, publishedDate: '2026-12-29',
+  });
+  assert.equal(draftRes.status, 201);
+  const draftMeta = await shareMeta(`/reports/${draftRes.body.id}`);
+  assert.ok(!JSON.stringify(draftMeta).includes('Secret Draft Report'));
+  assert.equal(draftMeta.title, 'Nellaidhoo Council');
+});
+
+test('backup and restore: content, settings and uploads restore without touching accounts', async () => {
+  const origin = `http://127.0.0.1:${PORT}`;
+  assert.equal((await fetch(`${BASE}/admin/backup`, { headers: { Cookie: staff.secretary.cookie() } })).status, 403);
+  assert.equal((await staff.secretary('/admin/backup/restore', 'POST', {})).status, 403);
+
+  // Pre-backup state: a distinctive announcement and an uploaded logo.
+  const markerTitle = 'Backup Restore Marker';
+  const annRes = await admin('/admin/announcements', 'POST', {
+    announcementNumber: 'BACKUP-MARKER', type: 'general',
+    titleEn: markerTitle, titleDv: 'ބެކަޕް މާރކަރ',
+    summaryEn: 'Exists before the backup.', summaryDv: 'ބެކަޕްގެ ކުރިން އޮތް.',
+    bodyEn: 'Body', bodyDv: 'ހަށި', publishedDate: '2026-12-29', tagsEn: [], tagsDv: [],
+  });
+  assert.equal(annRes.status, 201);
+  const markerId = annRes.body.id;
+
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const logoForm = new FormData();
+  logoForm.append('logo', new Blob([new Uint8Array(png)], { type: 'image/png' }), 'backup-logo.png');
+  const logoUpload = await admin('/admin/logo', 'POST', logoForm);
+  assert.equal(logoUpload.status, 201);
+  const logoUrl = logoUpload.body.branding.logo.url;
+  assert.match(logoUrl, /^\/api\/logos\/logo-[0-9a-f]+\.png$/);
+  const beforeBranding = (await visitor('/settings')).body.branding;
+
+  // Download the backup ZIP as the super admin.
+  const backupRes = await fetch(`${BASE}/admin/backup`, { headers: { Cookie: admin.cookie() } });
+  assert.equal(backupRes.status, 200);
+  assert.equal(backupRes.headers.get('content-type'), 'application/zip');
+  const zipBytes = new Uint8Array(await backupRes.arrayBuffer());
+  const entries = unzipSync(zipBytes);
+  const manifest = JSON.parse(strFromU8(entries['manifest.json']));
+  assert.equal(manifest.format, 'gazette-backup');
+  assert.equal(manifest.formatVersion, 1);
+  assert.ok(manifest.tables.publications >= 1);
+  assert.ok(manifest.tables.announcements >= 1);
+  assert.ok(manifest.tables.organisation_positions >= 1);
+  assert.ok(manifest.tables.terms >= 1);
+  assert.equal(manifest.tables.users, undefined);
+  assert.equal(manifest.tables.roles, undefined);
+  assert.equal(manifest.tables.audit_logs, undefined);
+  const data = JSON.parse(strFromU8(entries['data.json']));
+  assert.ok(data.tables.announcements.some((row) => row.id === markerId));
+  assert.ok(!Object.keys(data.tables).includes('users'));
+  assert.ok(Object.keys(entries).some((name) => name.startsWith('uploads/logos/logo-')));
+
+  // Mutate live content/settings/uploads after the backup.
+  const mutatedBranding = await admin('/admin/branding', 'PUT', {
+    siteNameEn: 'Mutated After Backup', siteNameDv: '', taglineEn: '', taglineDv: '', officeNameEn: '', officeNameDv: '',
+    addressEn: '', addressDv: '', email: '', hoursEn: '', hoursDv: '', footerBlurbEn: '', footerBlurbDv: '',
+    primaryColor: '', secondaryColor: '', shareLanguage: 'dv',
+  });
+  assert.equal(mutatedBranding.status, 200);
+  const afterBackupAnn = await admin('/admin/announcements', 'POST', {
+    announcementNumber: 'BACKUP-AFTER', type: 'general',
+    titleEn: 'Created After Backup', titleDv: 'ފަހުން އުފެދުން', summaryEn: 'x', summaryDv: 'x',
+    bodyEn: 'x', bodyDv: 'x', publishedDate: '2026-12-29', tagsEn: [], tagsDv: [],
+  });
+  assert.equal(afterBackupAnn.status, 201);
+  assert.equal((await admin('/admin/logo', 'DELETE')).status, 200);
+  assert.equal((await fetch(`${origin}${logoUrl}`)).status, 404);
+  assert.equal((await visitor('/settings')).body.branding.siteName.en, 'Mutated After Backup');
+
+  // Restore the backup and reload settings.
+  const restoreForm = new FormData();
+  restoreForm.append('backup', new Blob([zipBytes], { type: 'application/zip' }), 'backup.zip');
+  const restored = await admin('/admin/backup/restore', 'POST', restoreForm);
+  assert.equal(restored.status, 200);
+  assert.equal(restored.body.ok, true);
+  assert.equal(restored.body.backupCreatedAt, manifest.createdAt);
+  assert.ok(restored.body.rows > 0);
+  assert.ok(restored.body.files >= 1);
+
+  const restoredBranding = (await visitor('/settings')).body.branding;
+  assert.equal(restoredBranding.siteName.en, beforeBranding.siteName.en);
+  assert.equal(restoredBranding.shareLanguage, beforeBranding.shareLanguage);
+  assert.equal(restoredBranding.logo.url, logoUrl);
+  const announcementsAfter = (await visitor('/announcements')).body;
+  assert.ok(announcementsAfter.some((row) => row.id === markerId));
+  assert.ok(!announcementsAfter.some((row) => row.titleEn === 'Created After Backup'));
+  assert.equal((await fetch(`${origin}${logoUrl}`)).status, 200);
+
+  // Organisation data (including self-referencing reporting lines) also restored.
+  const structure = (await visitor('/structure')).body;
+  assert.equal(structure.versionNumber, 2);
+  assert.ok(structure.positions.length >= 3);
+
+  // Production accounts and sessions are untouched.
+  const session = await admin('/admin/session');
+  assert.equal(session.status, 200);
+  assert.equal(session.body.authenticated, true);
+
+  // Corrupt/foreign files are rejected without changing data.
+  const invalidForm = new FormData();
+  invalidForm.append('backup', new Blob(['not a backup'], { type: 'application/zip' }), 'backup.zip');
+  const invalid = await admin('/admin/backup/restore', 'POST', invalidForm);
+  assert.equal(invalid.status, 400);
+  assert.equal((await visitor('/settings')).body.branding.siteName.en, beforeBranding.siteName.en);
 });
 
 test('each body is approved by its own approver, and staff notes stay private', async () => {

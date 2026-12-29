@@ -152,6 +152,7 @@ export interface SiteBranding {
   footerBlurb: BilingualText;
   logo: SiteLogo | null;
   shareImage: SiteLogo | null;
+  shareLanguage: 'dv' | 'en';
   colorScheme: {
     primary: string;
     secondary: string;
@@ -889,6 +890,27 @@ export interface PageHeroSettings {
 }
 
 export type ReportType = 'six_monthly' | 'annual' | 'development_plan' | 'wdc' | 'lga' | 'project_progress' | 'other';
+
+export interface BackupRestoreSummary {
+  ok?: boolean;
+  backupCreatedAt: string;
+  tables: number;
+  rows: number;
+  files: number;
+}
+
+/** Head metadata returned by /api/share-meta for link previews and page titles. */
+export interface ShareMeta {
+  title: string | null;
+  description: string | null;
+  siteName: string | null;
+  imageUrl: string | null;
+  url: string;
+  themeColor: string | null;
+  faviconHref: string | null;
+  faviconType: string | null;
+  locale: string | null;
+}
 
 export interface Report {
   id: string;

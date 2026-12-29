@@ -3,7 +3,7 @@
 A bilingual (English / Dhivehi) government publication site with an in-app CMS.
 
 - **Public site** — laws, regulations and guidelines, plus awarded public-works progress with milestones.
-- **CMS** — `/#/admin`, protected by username/password accounts with roles and permissions. Publish publications, announcements, and projects in both languages, manage project milestones, edit Home/About page copy, edit site branding/header/footer (name, logo, contact details), add extra navigation links, manage users, review the audit log, and upload the site's Dhivehi typeface. Site settings also drive the browser tab title, theme color and social link previews (title, description and share image). Editors can translate Dhivehi and English inputs with a hover icon; only a Super Administrator can configure the translation provider (Google AI Studio Gemini — default, using the Interactions API — Google Cloud Translation, OpenAI, Anthropic or OpenRouter) and its own API key under the Translation tab.
+- **CMS** — `/#/admin`, protected by username/password accounts with roles and permissions. Publish publications, announcements, and projects in both languages, manage project milestones, edit Home/About page copy, edit site branding/header/footer (name, logo, contact details), add extra navigation links, manage users, review the audit log, and upload the site's Dhivehi typeface. Site settings also drive the browser tab title, theme color and social link previews (site share image and the default link-sharing language: Dhivehi by default, switchable to English under Site settings). Public pages use clean shareable URLs (e.g. `/announcements/<id>`, `/reports/<id>`); shared content previews show the content type and title (for example “Announcements - …” or “Reports - …”) with an excerpt in the selected sharing language; old `#/…` links still work and are converted automatically. Editors can translate Dhivehi and English inputs with a hover icon; only a Super Administrator can configure the translation provider (Google AI Studio Gemini — default, using the Interactions API — Google Cloud Translation, OpenAI, Anthropic or OpenRouter) and its own API key under the Translation tab.
 - **Stack** — React 18 + Vite + Tailwind CSS, Express 5 API, PostgreSQL via Prisma 7.
 
 ## Requirements
@@ -160,8 +160,8 @@ Example nginx site:
 server {
   listen 80;
   server_name gazette.example.gov;
-  # The largest upload the API accepts is a 25 MB media file.
-  client_max_body_size 26m;
+  # Media uploads are up to 25 MB; CMS backup restore archives up to 250 MB.
+  client_max_body_size 260m;
 
   location / {
     proxy_pass http://127.0.0.1:3001;
@@ -210,7 +210,37 @@ Run it before the old site is switched off, and run it again just before launch
 to pick up newer items. Edits made on the old site to already imported items are
 not copied.
 
-### Backup and restore
+### CMS backup and restore (development → production)
+
+A Super Administrator can open **Admin → Backup & restore**:
+
+1. **Download backup (.zip)** on the source site (for example your development
+   machine). The archive contains all content and settings tables — site
+   settings, pages, publications, announcements, projects, news, events,
+   people, organisation structure and versions, terms, committees, sittings,
+   resolutions, documents, reports, services, galleries, forms, navigation and
+   translation settings — plus every uploaded file (logos, fonts, media and
+   attachments).
+2. On the target (production) server deploy the same application version and
+   run `npx prisma migrate deploy` first. The restore checks that the database
+   migration list matches the backup and refuses to run otherwise.
+3. Open **Admin → Backup & restore** on the target, choose the `.zip`, tick the
+   confirmation and click **Restore backup**, then reload.
+
+Restore behaviour:
+- Replaces all content/settings tables in one database transaction (IDs and
+  relationships preserved, including reporting hierarchies) and then replaces
+  the four uploaded-file folders with the files in the archive.
+- **Never touches user accounts, roles, permissions or the audit log** on the
+  target server, so production logins and history remain intact. Password
+  hashes are not included in backups.
+- Server limit: archive up to 250 MB. Behind Cloudflare, request uploads are
+  capped by your plan (100 MB on Free/Pro): for larger archives restore via
+  the VPS origin hostname/direct connection, or keep media within the limit.
+- Always download a backup of production before restoring, and keep a copy of
+  the archive off the server.
+
+### Scheduled database and file backup
 
 Back up the database and the `uploads/` directory together, on a schedule, to
 another machine:

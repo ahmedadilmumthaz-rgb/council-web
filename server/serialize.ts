@@ -317,6 +317,7 @@ export function siteSettingsDto(
         row && row.shareImageFile
           ? { name: row.shareImageName ?? 'Share image', url: logoUrl(row.shareImageFile) }
           : null,
+      shareLanguage: row?.shareLanguage === 'en' ? 'en' : 'dv',
       colorScheme: {
         primary: row?.primaryColor ?? '',
         secondary: row?.secondaryColor ?? '',
