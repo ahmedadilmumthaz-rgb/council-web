@@ -405,6 +405,91 @@ test('organisation versions: draft, review, publish, immutability and public sna
   assert.equal((await admin(`/admin/organisation/versions/${v1.id}`, 'DELETE')).status, 409);
 });
 
+test('terms: separate numbers per body share one common period', async () => {
+  const period = (terms, startDate = '2026-05-17', endDate = '2031-05-16') =>
+    admin('/admin/terms/period', 'POST', { startDate, endDate, terms });
+
+  assert.equal((await staff.secretary('/admin/terms/period', 'POST', { startDate: '2026-05-17', endDate: '2031-05-16', terms: [{ body: 'council', number: 5, isCurrent: true }] })).status, 403);
+
+  const current = await period([{ body: 'council', number: 5, isCurrent: true }, { body: 'wdc', number: 3, isCurrent: true }]);
+  assert.equal(current.status, 201);
+  assert.equal(current.body.length, 2);
+  const council5 = current.body.find((term) => term.body === 'council');
+  const wdc3 = current.body.find((term) => term.body === 'wdc');
+  assert.equal(council5.name, 'Council Term 5');
+  assert.equal(council5.number, 5);
+  assert.equal(wdc3.name, 'WDC Term 3');
+  assert.equal(wdc3.number, 3);
+  assert.equal(council5.startDate, '2026-05-17');
+  assert.equal(wdc3.startDate, '2026-05-17');
+  assert.equal(wdc3.endDate, '2031-05-16');
+  assert.equal(council5.isCurrent, true);
+  assert.equal(wdc3.isCurrent, true);
+
+  // Previous period with the same shared dates and its own numbers.
+  const previous = await period([{ body: 'council', number: 4, isCurrent: false }, { body: 'wdc', number: 2, isCurrent: false }], '2021-05-17', '2026-05-16');
+  assert.equal(previous.status, 201);
+  const council4 = previous.body.find((term) => term.body === 'council');
+  const wdc2 = previous.body.find((term) => term.body === 'wdc');
+
+  // Term numbers are unique per body; a conflicting period is atomic.
+  assert.equal((await period([{ body: 'council', number: 5, isCurrent: false }])).status, 409);
+  assert.equal((await period([{ body: 'wdc', number: 9, isCurrent: false }, { body: 'council', number: 5, isCurrent: false }])).status, 409);
+  const afterConflict = (await admin('/admin/terms')).body;
+  assert.equal(afterConflict.length, 4);
+  assert.ok(!afterConflict.some((term) => term.body === 'wdc' && term.number === 9));
+
+  // Single-term endpoint derives the name from body + number.
+  const staffTerm = await admin('/admin/terms', 'POST', { body: 'staff', number: 1, startDate: '2026-05-17', endDate: '2031-05-16', isCurrent: true });
+  assert.equal(staffTerm.status, 201);
+  assert.equal(staffTerm.body.name, 'Staff Term 1');
+
+  // Marking a term current replaces only that body's previous current term.
+  const markCurrent = await admin(`/admin/terms/${council4.id}`, 'PUT', {
+    body: 'council', number: 4, name: '', startDate: '2021-05-17', endDate: '2026-05-16', isCurrent: true,
+  });
+  assert.equal(markCurrent.status, 200);
+  let terms = (await admin('/admin/terms')).body;
+  assert.equal(terms.find((term) => term.id === council4.id).isCurrent, true);
+  assert.equal(terms.find((term) => term.id === council5.id).isCurrent, false);
+  assert.equal(terms.find((term) => term.id === wdc3.id).isCurrent, true);
+
+  // Editing one term's period dates updates the other bodies sharing that period.
+  const moved = await admin(`/admin/terms/${council5.id}`, 'PUT', {
+    body: 'council', number: 5, name: '', startDate: '2026-05-17', endDate: '2031-05-15', isCurrent: true,
+  });
+  assert.equal(moved.status, 200);
+  terms = (await admin('/admin/terms')).body;
+  assert.equal(terms.find((term) => term.id === wdc3.id).endDate, '2031-05-15');
+  assert.equal(terms.find((term) => term.id === wdc2.id).endDate, '2026-05-16');
+
+  // Date and number validation.
+  assert.equal((await period([{ body: 'staff', number: 2, isCurrent: false }], '2026-05-17', '2026-05-01')).status, 400);
+  assert.equal((await period([{ body: 'staff', number: 0, isCurrent: false }], '2026-05-17', '2031-05-16')).status, 400);
+  assert.equal((await period([{ body: 'staff', number: 2, isCurrent: false }, { body: 'staff', number: 3, isCurrent: false }], '2026-05-17', '2031-05-16')).status, 400);
+
+  // Appointments can only use a term belonging to their own body.
+  const personRes = await admin('/admin/people', 'POST', {
+    nameEn: 'Term Tester', nameDv: 'Term Tester', titleEn: '', titleDv: '', biographyEn: '', biographyDv: '',
+    email: '', phone: '', isActive: true,
+  });
+  assert.equal(personRes.status, 201);
+  const appointment = (body, termId) =>
+    admin('/admin/appointments', 'POST', {
+      personId: personRes.body.id, body, positionEn: 'Member', positionDv: 'Member', termId,
+      startDate: '2026-05-17', endDate: '2031-05-15', isCurrent: true, sortOrder: 0,
+    });
+  const wrong = await appointment('council', wdc3.id);
+  assert.equal(wrong.status, 400);
+  assert.ok(wrong.body.error.includes('WDC term'));
+  const rightWdc = await appointment('wdc', wdc3.id);
+  assert.equal(rightWdc.status, 201);
+  assert.equal(rightWdc.body.termName, 'WDC Term 3');
+  const rightCouncil = await appointment('council', council5.id);
+  assert.equal(rightCouncil.status, 201);
+  assert.equal(rightCouncil.body.termName, 'Council Term 5');
+});
+
 test('each body is approved by its own approver, and staff notes stay private', async () => {
   const sitting = { reference: 'SMOKE-1', body: 'council', type: 'regular', status: 'completed', date: '2026-01-01', titleEn: 'Smoke', titleDv: 'x' };
   const { id } = (await staff.secretary('/admin/sittings', 'POST', sitting)).body;

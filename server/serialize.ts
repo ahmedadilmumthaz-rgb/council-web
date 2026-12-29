@@ -453,6 +453,7 @@ export function termDto(row: Term) {
     id: row.id,
     name: row.name,
     body: row.body,
+    number: row.number,
     startDate: toDateString(row.startDate),
     endDate: toDateString(row.endDate),
     isCurrent: row.isCurrent,

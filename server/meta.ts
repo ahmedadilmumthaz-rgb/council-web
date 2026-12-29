@@ -22,10 +22,22 @@ export interface HeadMeta {
   imageUrl: string | null;
   url: string;
   themeColor: string | null;
+  faviconHref: string | null;
+  faviconType: string | null;
 }
 
 const RASTER_IMAGE = /\.(png|jpe?g|webp)$/i;
 const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+/** MIME type for a favicon, chosen from the stored file extension. */
+export function faviconMime(fileName: string): string {
+  const ext = fileName.split(/[?#]/)[0].split('.').pop()?.toLowerCase() ?? '';
+  if (ext === 'svg') return 'image/svg+xml';
+  if (ext === 'png') return 'image/png';
+  if (ext === 'webp') return 'image/webp';
+  if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+  return 'image/png';
+}
 
 function clean(value: string | null | undefined): string {
   return typeof value === 'string' ? value.trim() : '';
@@ -66,8 +78,13 @@ export function buildHeadMeta(row: SiteMetaRow | null, origin: string): HeadMeta
   const color = clean(row.primaryColor);
   const themeColor = HEX_COLOR.test(color) ? color : null;
 
-  if (!siteName && !description && !imageUrl && !themeColor) return null;
-  return { title: siteName, description, siteName, imageUrl, url: `${base}/`, themeColor };
+  // An uploaded site logo becomes the browser tab icon (favicon). Without a
+  // logo the template's bundled /favicon.svg stays in place.
+  const faviconHref = logoName ? `${base}/api/logos/${encodeURIComponent(logoName)}` : null;
+  const faviconType = logoName ? faviconMime(logoName) : null;
+
+  if (!siteName && !description && !imageUrl && !themeColor && !faviconHref) return null;
+  return { title: siteName, description, siteName, imageUrl, url: `${base}/`, themeColor, faviconHref, faviconType };
 }
 
 function metaTag(attribute: 'name' | 'property', key: string, content: string): string {
@@ -95,6 +112,13 @@ export function injectHeadMeta(html: string, meta: HeadMeta | null): string {
     const existing = /<meta\b[^>]*\bname\s*=\s*["']description["'][^>]*>/i;
     if (existing.test(out)) out = out.replace(existing, () => descriptionTag);
     else extra.push(descriptionTag);
+  }
+
+  if (meta.faviconHref) {
+    const faviconTag = `<link rel="icon" type="${meta.faviconType ?? 'image/png'}" href="${escapeHtml(meta.faviconHref)}" />`;
+    const existingIcon = /<link\b[^>]*\brel\s*=\s*["'](?:shortcut )?icon["'][^>]*>/i;
+    if (existingIcon.test(out)) out = out.replace(existingIcon, () => faviconTag);
+    else extra.push(faviconTag);
   }
 
   if (meta.title) {

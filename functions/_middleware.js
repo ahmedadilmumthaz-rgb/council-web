@@ -18,6 +18,15 @@ const escapeHtml = (value) =>
     .replace(/'/g, '&#39;');
 const metaTag = (attribute, key, content) => `<meta ${attribute}="${key}" content="${escapeHtml(content)}" />`;
 
+const faviconMime = (url) => {
+  const ext = url.split(/[?#]/)[0].split('.').pop()?.toLowerCase() ?? '';
+  if (ext === 'svg') return 'image/svg+xml';
+  if (ext === 'png') return 'image/png';
+  if (ext === 'webp') return 'image/webp';
+  if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+  return 'image/png';
+};
+
 function buildHeadMeta(branding, origin) {
   if (!branding) return null;
   const siteName = pick(branding.siteName?.en, branding.siteName?.dv) || null;
@@ -29,11 +38,15 @@ function buildHeadMeta(branding, origin) {
   const imagePath = sharePath || (RASTER_IMAGE.test(logoPath.split('?')[0]) ? logoPath : '');
   const imageUrl = imagePath ? new URL(imagePath, origin).toString() : null;
 
+  // An uploaded logo is also the browser tab icon (favicon).
+  const faviconUrl = logoPath ? new URL(logoPath, origin).toString() : null;
+  const faviconType = faviconUrl ? faviconMime(logoPath) : null;
+
   const color = clean(branding.colorScheme?.primary);
   const themeColor = HEX_COLOR.test(color) ? color : null;
 
-  if (!siteName && !description && !imageUrl && !themeColor) return null;
-  return { title: siteName, description, siteName, imageUrl, url: `${origin}/`, themeColor };
+  if (!siteName && !description && !imageUrl && !themeColor && !faviconUrl) return null;
+  return { title: siteName, description, siteName, imageUrl, url: `${origin}/`, themeColor, faviconUrl, faviconType };
 }
 
 function injectHeadMeta(html, meta) {
@@ -55,6 +68,13 @@ function injectHeadMeta(html, meta) {
     const existing = /<meta\b[^>]*\bname\s*=\s*["']description["'][^>]*>/i;
     if (existing.test(out)) out = out.replace(existing, () => descriptionTag);
     else extra.push(descriptionTag);
+  }
+
+  if (meta.faviconUrl) {
+    const faviconTag = `<link rel="icon" type="${meta.faviconType ?? 'image/png'}" href="${escapeHtml(meta.faviconUrl)}" />`;
+    const existingIcon = /<link\b[^>]*\brel\s*=\s*["'](?:shortcut )?icon["'][^>]*>/i;
+    if (existingIcon.test(out)) out = out.replace(existingIcon, () => faviconTag);
+    else extra.push(faviconTag);
   }
 
   if (meta.title) {

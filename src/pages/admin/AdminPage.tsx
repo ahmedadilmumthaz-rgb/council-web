@@ -504,8 +504,12 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-const BODY_OPTIONS = ['council', 'wdc', 'staff'] as const;
+const TERM_BODY_ORDER: GovernanceBody[] = ['council', 'wdc', 'staff'];
 const ROLE_OPTIONS = ['chairperson', 'vice_chairperson', 'secretary', 'member'] as const;
+
+function termBodyLabel(body: GovernanceBody): string {
+  return body === 'wdc' ? 'WDC' : body === 'staff' ? 'Staff' : 'Council';
+}
 
 function TermsManager() {
   const { t } = useLang();
@@ -531,33 +535,78 @@ function TermsManager() {
     return <TermForm initial={editing === 'new' ? null : editing} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />;
   }
 
+  // Terms with the same start and end date form one shared period (e.g. the
+  // 2026-2031 period can contain Council Term 5 and WDC Term 3 side by side).
+  const groups: { key: string; startDate: string; endDate: string | null; terms: Term[] }[] = [];
+  const byPeriod = new Map<string, { key: string; startDate: string; endDate: string | null; terms: Term[] }>();
+  for (const term of items) {
+    const key = `${term.startDate}|${term.endDate ?? ''}`;
+    let group = byPeriod.get(key);
+    if (!group) {
+      group = { key, startDate: term.startDate, endDate: term.endDate, terms: [] };
+      byPeriod.set(key, group);
+      groups.push(group);
+    }
+    group.terms.push(term);
+  }
+  groups.sort((a, b) => b.startDate.localeCompare(a.startDate) || (b.endDate ?? '').localeCompare(a.endDate ?? ''));
+  for (const group of groups) {
+    group.terms.sort((a, b) => TERM_BODY_ORDER.indexOf(a.body) - TERM_BODY_ORDER.indexOf(b.body));
+  }
+
   return (
     <section className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink-500">{loading ? t('loading.default') : t('admin.terms.count', { count: items.length })}</p>
         <button onClick={() => setEditing('new')} className="inline-flex items-center gap-1.5 rounded-full bg-primary-700 px-4 py-2 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-800"><Plus size={15} />{t('admin.terms.add')}</button>
       </div>
+      <p className="mt-2 max-w-3xl text-xs leading-relaxed text-ink-500">
+        Council, WDC and Staff terms can share one period (the same start and end date) while each body keeps its own
+        term number — for example Council Term 5 and WDC Term 3 can run at the same time.
+      </p>
       {error && <p className="mt-4 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700">{error}</p>}
-      <div className="mt-4 overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-card">
-        {loading ? <div className="px-5 py-10 text-sm text-ink-500">{t('loading.default')}</div> : items.length === 0 ? <div className="px-5 py-10 text-sm text-ink-500">{t('admin.terms.none')}</div> : (
-          <ul className="divide-y divide-ink-100">
-            {items.map((term) => (
-              <li key={term.id} className="flex flex-wrap items-start justify-between gap-4 px-5 py-4">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-medium text-ink-900">{term.name}</p>
-                    <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-600">{t((`gov.body.${term.body}`) as never)}</span>
-                    {term.isCurrent && <span className="rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-semibold text-success-700">{t('admin.terms.current')}</span>}
-                  </div>
-                  <p className="mt-1 text-xs text-ink-500">{formatDate(term.startDate)} — {term.endDate ? formatDate(term.endDate) : '…'}</p>
+      <div className="mt-4 space-y-4">
+        {loading ? (
+          <div className="rounded-2xl border border-ink-100 bg-white px-5 py-10 text-sm text-ink-500 shadow-card">{t('loading.default')}</div>
+        ) : items.length === 0 ? (
+          <div className="rounded-2xl border border-ink-100 bg-white px-5 py-10 text-sm text-ink-500 shadow-card">{t('admin.terms.none')}</div>
+        ) : (
+          groups.map((group) => (
+            <section key={group.key} className="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-card">
+              <header className="flex flex-wrap items-start justify-between gap-2 border-b border-ink-100 bg-sand-50/70 px-5 py-3.5">
+                <div>
+                  <h3 className="font-display text-sm font-bold text-ink-900">
+                    {formatDate(group.startDate)} — {group.endDate ? formatDate(group.endDate) : 'No end date'}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-ink-500">Shared term period · each body keeps its own term number</p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button onClick={() => setEditing(term)} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-primary-700 ring-1 ring-ink-200 transition-colors hover:bg-primary-50"><Pencil size={13} />{t('admin.edit')}</button>
-                  <button onClick={() => remove(term.id)} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-danger-700 ring-1 ring-danger-200 transition-colors hover:bg-danger-50"><Trash2 size={13} />{t('admin.delete')}</button>
-                </div>
-              </li>
-            ))}
-          </ul>
+                <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-500 ring-1 ring-ink-100">
+                  {group.terms.length} {group.terms.length === 1 ? 'term' : 'bodies'}
+                </span>
+              </header>
+              <ul className="divide-y divide-ink-100">
+                {group.terms.map((term) => (
+                  <li key={term.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-medium text-ink-900">{term.name}</p>
+                        <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-600">{t((`gov.body.${term.body}`) as never)}</span>
+                        {term.number !== null && (
+                          <span className="rounded-full bg-primary-50 px-2 py-0.5 text-[10px] font-semibold text-primary-700">Term {term.number}</span>
+                        )}
+                        {term.isCurrent && <span className="rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-semibold text-success-700">{t('admin.terms.current')}</span>}
+                      </div>
+                      <p className="mt-1 text-xs text-ink-500">{formatDate(term.startDate)} – {term.endDate ? formatDate(term.endDate) : 'No end date'}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button onClick={() => setEditing(term)} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-primary-700 ring-1 ring-ink-200 transition-colors hover:bg-primary-50"><Pencil size={13} />{t('admin.edit')}</button>
+                      <button onClick={() => remove(term.id)} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-danger-700 ring-1 ring-danger-200 transition-colors hover:bg-danger-50"><Trash2 size={13} />{t('admin.delete')}</button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
         )}
       </div>
     </section>
@@ -566,49 +615,134 @@ function TermsManager() {
 
 function TermForm({ initial, onSaved, onCancel }: { initial: Term | null; onSaved: () => void; onCancel: () => void }) {
   const { t } = useLang();
-  const [form, setForm] = useState({ name: initial?.name ?? '', body: (initial?.body ?? 'council') as GovernanceBody, startDate: initial?.startDate ?? todayIso(), endDate: initial?.endDate ?? '', isCurrent: initial?.isCurrent ?? false });
+  const [startDate, setStartDate] = useState(initial?.startDate ?? todayIso());
+  const [endDate, setEndDate] = useState(initial?.endDate ?? '');
+  const [number, setNumber] = useState(initial?.number != null ? String(initial.number) : '');
+  const [isCurrent, setIsCurrent] = useState(initial?.isCurrent ?? false);
+  const [entries, setEntries] = useState<Record<GovernanceBody, { enabled: boolean; number: string; isCurrent: boolean }>>(() => ({
+    council: { enabled: initial ? initial.body === 'council' : true, number: '', isCurrent: initial ? initial.isCurrent : true },
+    wdc: { enabled: initial ? initial.body === 'wdc' : false, number: '', isCurrent: initial ? initial.isCurrent : true },
+    staff: { enabled: initial ? initial.body === 'staff' : false, number: '', isCurrent: initial ? initial.isCurrent : false },
+  }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const update = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((c) => ({ ...c, [key]: value }));
+  const updateEntry = (body: GovernanceBody, patch: Partial<{ enabled: boolean; number: string; isCurrent: boolean }>) =>
+    setEntries((current) => ({ ...current, [body]: { ...current[body], ...patch } }));
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setSaving(true);
     setError(null);
-    const payload: TermInput = { name: form.name.trim(), body: form.body, startDate: form.startDate, endDate: form.endDate || null, isCurrent: form.isCurrent };
     try {
-      if (initial) await adminApi.terms.update(initial.id, payload);
-      else await adminApi.terms.create(payload);
+      if (initial) {
+        const value = Number(number.trim());
+        if (!number.trim() || !Number.isInteger(value) || value < 1 || value > 999) {
+          throw new Error(`Enter a valid term number (1–999) for ${termBodyLabel(initial.body)}.`);
+        }
+        const payload: TermInput = {
+          name: initial.name,
+          body: initial.body,
+          number: value,
+          startDate,
+          endDate: endDate || null,
+          isCurrent,
+        };
+        await adminApi.terms.update(initial.id, payload);
+      } else {
+        const selected = (Object.keys(entries) as GovernanceBody[]).filter((body) => entries[body].enabled);
+        if (selected.length === 0) throw new Error('Select at least one body term for this period.');
+        const parsed: { body: GovernanceBody; number: number; isCurrent: boolean }[] = [];
+        for (const body of selected) {
+          const raw = entries[body].number.trim();
+          const value = Number(raw);
+          if (!raw || !Number.isInteger(value) || value < 1 || value > 999) {
+            throw new Error(`Enter a valid term number (1–999) for ${termBodyLabel(body)}.`);
+          }
+          parsed.push({ body, number: value, isCurrent: entries[body].isCurrent });
+        }
+        await adminApi.terms.createPeriod({ startDate, endDate: endDate || null, terms: parsed });
+      }
       onSaved();
     } catch (err) {
       setError(errorMessage(err));
-    } finally {
       setSaving(false);
     }
   };
 
   return (
     <form onSubmit={submit} className="mt-6 space-y-4 rounded-2xl border border-ink-100 bg-white p-5 shadow-card sm:p-6">
-      <h3 className="font-display text-lg font-bold text-ink-900">{initial ? t('admin.terms.edit') : t('admin.terms.new')}</h3>
-      <Field label={t('admin.terms.field.name')}><input required value={form.name} onChange={(e) => update('name', e.target.value)} className={inputClass} /></Field>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <SelectField label={t('admin.terms.field.body')} value={form.body} onChange={(v) => update('body', v as GovernanceBody)} options={BODY_OPTIONS.map((b) => ({ value: b, label: t((`gov.body.${b}`) as never) }))} />
-        <Field label={t('admin.terms.field.startDate')}><input type="date" required value={form.startDate} onChange={(e) => update('startDate', e.target.value)} className={inputClass} /></Field>
-        <Field label={t('admin.terms.field.endDate')}><input type="date" value={form.endDate} onChange={(e) => update('endDate', e.target.value)} className={inputClass} /></Field>
+      <h3 className="font-display text-lg font-bold text-ink-900">{initial ? t('admin.terms.edit') : 'New term period'}</h3>
+      <p className="max-w-3xl text-xs leading-relaxed text-ink-500">
+        {initial
+          ? 'Each body has its own term number. Terms that share the same start and end date form one common period; changing the dates here updates the other bodies in the same period too.'
+          : 'Enter the shared period once, then give each body its own term number. Example: Council Term 5 and WDC Term 3 can both start on 17 May 2026 for five years.'}
+      </p>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t('admin.terms.field.startDate')}>
+          <input type="date" required value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputClass} />
+        </Field>
+        <Field label={t('admin.terms.field.endDate')} hint="Leave empty for an open-ended period.">
+          <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className={inputClass} />
+        </Field>
       </div>
-      <label className="flex items-center gap-2 text-sm text-ink-700">
-        <input type="checkbox" checked={form.isCurrent} onChange={(e) => update('isCurrent', e.target.checked)} className="h-4 w-4 rounded border-ink-300 text-primary-700" />
-        {t('admin.terms.field.current')}
-      </label>
+
+      {initial ? (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t('admin.terms.field.body')}>
+              <input value={termBodyLabel(initial.body)} disabled className={inputClass} />
+            </Field>
+            <Field label="Term number" hint="Counted separately for this body.">
+              <input type="number" min={1} max={999} required value={number} onChange={(e) => setNumber(e.target.value)} className={inputClass} placeholder={initial.body === 'wdc' ? 'e.g. 3' : initial.body === 'staff' ? 'e.g. 1' : 'e.g. 5'} />
+            </Field>
+          </div>
+          <label className="flex items-center gap-2 text-sm text-ink-700">
+            <input type="checkbox" checked={isCurrent} onChange={(e) => setIsCurrent(e.target.checked)} className="h-4 w-4 rounded border-ink-300 text-primary-700" />
+            {t('admin.terms.field.current')}
+          </label>
+        </>
+      ) : (
+        <div className="space-y-3">
+          {TERM_BODY_ORDER.map((body) => (
+            <div key={body} className="flex flex-wrap items-center gap-3 rounded-xl border border-ink-100 bg-sand-50/60 px-4 py-3">
+              <label className="flex min-w-44 items-center gap-2 text-sm font-medium text-ink-800">
+                <input type="checkbox" checked={entries[body].enabled} onChange={(e) => updateEntry(body, { enabled: e.target.checked })} className="h-4 w-4 rounded border-ink-300 text-primary-700" />
+                {body === 'council' ? 'Council' : body === 'wdc' ? "Women's Development Committee (WDC)" : 'Staff'}
+              </label>
+              <label className="flex items-center gap-2 text-xs text-ink-600">
+                Term number
+                <input
+                  type="number"
+                  min={1}
+                  max={999}
+                  disabled={!entries[body].enabled}
+                  value={entries[body].number}
+                  onChange={(e) => updateEntry(body, { number: e.target.value })}
+                  className={`${inputClass} w-24`}
+                  placeholder={body === 'wdc' ? 'e.g. 3' : body === 'staff' ? 'e.g. 1' : 'e.g. 5'}
+                />
+              </label>
+              <label className="flex items-center gap-2 text-xs text-ink-600">
+                <input type="checkbox" disabled={!entries[body].enabled} checked={entries[body].isCurrent} onChange={(e) => updateEntry(body, { isCurrent: e.target.checked })} className="h-4 w-4 rounded border-ink-300 text-primary-700" />
+                {t('admin.terms.current')}
+              </label>
+            </div>
+          ))}
+          <p className="text-xs text-ink-500">Marking a term as current replaces the current flag on that body&apos;s previous term; other bodies are unaffected.</p>
+        </div>
+      )}
+
       {error && <p className="rounded-xl border border-danger-200 bg-danger-50 px-3 py-2 text-sm text-danger-700">{error}</p>}
       <div className="flex gap-2">
-        <button type="submit" disabled={saving} className="rounded-full bg-primary-700 px-5 py-2.5 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-800 disabled:opacity-60">{saving ? t('admin.saving') : t('admin.save')}</button>
+        <button type="submit" disabled={saving} className="rounded-full bg-primary-700 px-5 py-2.5 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-800 disabled:opacity-60">{saving ? t('admin.saving') : initial ? t('admin.save') : 'Save term period'}</button>
         <button type="button" onClick={onCancel} className="rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-ink-700 ring-1 ring-ink-200 transition-colors hover:bg-ink-50">{t('admin.cancel')}</button>
       </div>
     </form>
   );
 }
+
 
 function CommitteesManager() {
   const { t, pick } = useLang();

@@ -84,6 +84,7 @@ import type {
   SocialLinkInput,
   Term,
   TermInput,
+  TermPeriodInput,
   TranslationLanguage,
   TranslationSettings,
   TranslationSettingsInput,
@@ -347,6 +348,8 @@ export const adminApi = {
   terms: {
     list: () => request<Term[]>('/api/admin/terms'),
     create: (input: TermInput) => request<Term>('/api/admin/terms', { method: 'POST', body: JSON.stringify(input) }),
+    createPeriod: (input: TermPeriodInput) =>
+      request<Term[]>('/api/admin/terms/period', { method: 'POST', body: JSON.stringify(input) }),
     update: (id: string, input: TermInput) => request<Term>(`/api/admin/terms/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
     remove: (id: string) => request<void>(`/api/admin/terms/${id}`, { method: 'DELETE' }),
   },

@@ -6,9 +6,14 @@ import type { TranslationProvider, TranslationSettings } from '../../lib/types';
 
 const PROVIDERS: { value: TranslationProvider; label: string; hint: string }[] = [
   {
+    value: 'gemini',
+    label: 'Google AI Studio (Gemini)',
+    hint: 'Use an API key created in Google AI Studio (aistudio.google.com/apikey) — not a Google Cloud Console key. Calls the Gemini Interactions API; the default model is gemini-3.5-flash-lite.',
+  },
+  {
     value: 'google',
-    label: 'Google Cloud Translation',
-    hint: 'API key from Google Cloud Console with the Cloud Translation API enabled. Fast and inexpensive for plain text; no model is needed.',
+    label: 'Google Cloud Translation (Cloud Console key)',
+    hint: 'API key from Google Cloud Console with the Cloud Translation API enabled. This is a different product from Google AI Studio; for a Google AI Studio key choose “Google AI Studio (Gemini)” above.',
   },
   {
     value: 'openai',
@@ -25,17 +30,12 @@ const PROVIDERS: { value: TranslationProvider; label: string; hint: string }[] =
     label: 'OpenRouter',
     hint: 'API key from openrouter.ai/keys. Model names look like provider/model, for example openai/gpt-4o-mini.',
   },
-  {
-    value: 'gemini',
-    label: 'Google Gemini',
-    hint: 'API key from Google AI Studio (aistudio.google.com).',
-  },
 ];
 
 export function TranslationPanel() {
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState<TranslationSettings | null>(null);
-  const [provider, setProvider] = useState<TranslationProvider>('openai');
+  const [provider, setProvider] = useState<TranslationProvider>('gemini');
   const [model, setModel] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [busy, setBusy] = useState(false);

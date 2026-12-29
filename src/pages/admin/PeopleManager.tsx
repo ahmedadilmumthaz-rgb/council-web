@@ -174,6 +174,12 @@ function AppointmentsEditor({ personId, appointments, terms, onChanged }: { pers
 
   const update = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((c) => ({ ...c, [key]: value }));
 
+  // Term numbers are counted per body (Council Term 5, WDC Term 3, …), so only
+  // terms belonging to the selected body can be attached to the appointment.
+  const bodyTerms = terms
+    .filter((term) => term.body === form.body)
+    .sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent) || (b.number ?? 0) - (a.number ?? 0));
+
   const add = async () => {
     if (!form.positionEn.trim() && !form.positionDv.trim()) {
       setError(t('admin.people.appointments.positionRequired'));
@@ -220,12 +226,28 @@ function AppointmentsEditor({ personId, appointments, terms, onChanged }: { pers
     <div className="rounded-2xl border border-ink-100 bg-white p-5 shadow-card sm:p-6">
       <h3 className="font-display text-base font-bold text-ink-900">{t('admin.people.appointments')}</h3>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        <SelectField label={t('admin.people.appointments.field.body')} value={form.body} onChange={(v) => update('body', v as GovernanceBody)} options={BODY_OPTIONS.map((b) => ({ value: b, label: t((`gov.body.${b}`) as never) }))} />
+        <SelectField
+          label={t('admin.people.appointments.field.body')}
+          value={form.body}
+          onChange={(v) => setForm((c) => ({ ...c, body: v as GovernanceBody, termId: '' }))}
+          options={BODY_OPTIONS.map((b) => ({ value: b, label: t((`gov.body.${b}`) as never) }))}
+        />
         <Field label={t('admin.people.appointments.field.positionEn')}><TranslatableInput language="en" value={form.positionEn} onChange={(v) => update('positionEn', v)} onTranslated={(v) => update('positionDv', v)} /></Field>
         <Field label={t('admin.people.appointments.field.positionDv')}><TranslatableInput language="dv" value={form.positionDv} onChange={(v) => update('positionDv', v)} onTranslated={(v) => update('positionEn', v)} /></Field>
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        <SelectField label={t('admin.people.appointments.field.term')} value={form.termId} onChange={(v) => update('termId', v)} options={[{ value: '', label: '—' }, ...terms.map((term) => ({ value: term.id, label: term.name }))]} />
+        <SelectField
+          label={t('admin.people.appointments.field.term')}
+          value={form.termId}
+          onChange={(v) => update('termId', v)}
+          options={[
+            { value: '', label: '—' },
+            ...bodyTerms.map((term) => ({
+              value: term.id,
+              label: `${term.name}${term.isCurrent ? ` · ${t('admin.terms.current')}` : ''}`,
+            })),
+          ]}
+        />
         <Field label={t('admin.people.appointments.field.startDate')}><input type="date" value={form.startDate} onChange={(e) => update('startDate', e.target.value)} className={inputClass} /></Field>
         <Field label={t('admin.people.appointments.field.endDate')}><input type="date" value={form.endDate} onChange={(e) => update('endDate', e.target.value)} className={inputClass} /></Field>
       </div>

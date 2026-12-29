@@ -1332,9 +1332,22 @@ function appointmentData(body: Body) {
   };
 }
 
+async function assertAppointmentTerm(termId: string | null, governanceBody: string): Promise<void> {
+  if (!termId) return;
+  const term = await prisma.term.findUnique({ where: { id: termId } });
+  if (!term) throw new ApiError(400, 'Select a valid term.');
+  if (term.body !== governanceBody) {
+    const termBody = term.body === 'wdc' ? 'WDC' : term.body === 'staff' ? 'Staff' : 'Council';
+    const appointmentBody = governanceBody === 'wdc' ? 'WDC' : governanceBody === 'staff' ? 'Staff' : 'Council';
+    throw new ApiError(400, `The selected term (${term.name}) is a ${termBody} term, not a ${appointmentBody} term.`);
+  }
+}
+
 adminRouter.post('/appointments', requirePermission('people.manage'), async (req, res) => {
   const body = asObject(req.body);
-  const row = await prisma.appointment.create({ data: appointmentData(body), include: { term: true } });
+  const data = appointmentData(body);
+  await assertAppointmentTerm(data.termId, data.body);
+  const row = await prisma.appointment.create({ data, include: { term: true } });
   await audit(res.locals.user, 'appointment.create', 'appointment', row.id, { personId: row.personId });
   res.status(201).json(appointmentDto(row));
 });
@@ -1342,7 +1355,9 @@ adminRouter.post('/appointments', requirePermission('people.manage'), async (req
 adminRouter.put('/appointments/:id', requirePermission('people.manage'), async (req, res) => {
   const id = uuidParam(req.params.id, 'Appointment id');
   const body = asObject(req.body);
-  const row = await prisma.appointment.update({ where: { id }, data: appointmentData(body), include: { term: true } });
+  const data = appointmentData(body);
+  await assertAppointmentTerm(data.termId, data.body);
+  const row = await prisma.appointment.update({ where: { id }, data, include: { term: true } });
   await audit(res.locals.user, 'appointment.update', 'appointment', id);
   res.json(appointmentDto(row));
 });
@@ -1354,12 +1369,50 @@ adminRouter.delete('/appointments/:id', requirePermission('people.manage'), asyn
   res.status(204).end();
 });
 
-function termData(body: Body) {
+function termLabel(body: string, number: number): string {
+  if (body === 'wdc') return `WDC Term ${number}`;
+  if (body === 'staff') return `Staff Term ${number}`;
+  return `Council Term ${number}`;
+}
+
+function parseTermNumber(raw: unknown, required: boolean): number | null {
+  if (raw === undefined || raw === null || raw === '') {
+    if (required) throw new ApiError(400, 'Term number is required.');
+    return null;
+  }
+  const value = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isInteger(value) || value < 1 || value > 999) {
+    throw new ApiError(400, 'Term number must be a whole number between 1 and 999.');
+  }
+  return value;
+}
+
+function assertTermDates(startDate: Date, endDate: Date | null): void {
+  if (endDate && endDate.getTime() <= startDate.getTime()) {
+    throw new ApiError(400, 'End date must be after the start date.');
+  }
+}
+
+function isTermUniqueError(error: unknown): boolean {
+  return Boolean(error && typeof error === 'object' && (error as { code?: string }).code === 'P2002');
+}
+
+function termData(body: Body, forCreate = false) {
+  const governanceBody = oneOf(body, 'body', GOVERNANCE_BODIES, 'Body');
+  const number = parseTermNumber(body.number, forCreate);
+  const customName = text(body, 'name', { label: 'Term name', max: 160, required: false }).trim();
+  if (number === null && !customName) throw new ApiError(400, 'Term number is required.');
+  const startDate = dateOnly(body, 'startDate', 'Start date', { required: true }) ?? new Date();
+  const endDate = dateOnly(body, 'endDate', 'End date');
+  assertTermDates(startDate, endDate);
   return {
-    name: text(body, 'name', { label: 'Term name', max: 160 }),
-    body: oneOf(body, 'body', GOVERNANCE_BODIES, 'Body'),
-    startDate: dateOnly(body, 'startDate', 'Start date', { required: true }) ?? new Date(),
-    endDate: dateOnly(body, 'endDate', 'End date'),
+    // When a number is set the name is always generated from body + number,
+    // e.g. "Council Term 5" / "WDC Term 3". Legacy terms can keep a custom name.
+    name: number !== null ? termLabel(governanceBody, number) : customName,
+    body: governanceBody,
+    number,
+    startDate,
+    endDate,
     isCurrent: typeof body.isCurrent === 'boolean' ? body.isCurrent : false,
   };
 }
@@ -1369,19 +1422,116 @@ adminRouter.get('/terms', requirePermission('people.manage'), async (_req, res) 
   res.json(rows.map(termDto));
 });
 
+// One shared period (same start/end date) with a separate term number per
+// body, e.g. Council term 5 and WDC term 3 for 2026-2031.
+adminRouter.post('/terms/period', requirePermission('people.manage'), async (req, res) => {
+  const body = asObject(req.body);
+  const startDate = dateOnly(body, 'startDate', 'Start date', { required: true }) as Date;
+  const endDate = dateOnly(body, 'endDate', 'End date');
+  assertTermDates(startDate, endDate);
+
+  const rawTerms = body.terms;
+  if (!Array.isArray(rawTerms) || rawTerms.length === 0) {
+    throw new ApiError(400, 'Add at least one body term for this period.');
+  }
+  if (rawTerms.length > GOVERNANCE_BODIES.length) {
+    throw new ApiError(400, 'A period can contain at most one Council, WDC and Staff term.');
+  }
+  const entries = rawTerms.map((raw) => {
+    const item = asObject(raw);
+    return {
+      body: oneOf(item, 'body', GOVERNANCE_BODIES, 'Body'),
+      number: parseTermNumber(item.number, true) as number,
+      isCurrent: typeof item.isCurrent === 'boolean' ? item.isCurrent : false,
+    };
+  });
+  if (new Set(entries.map((entry) => entry.body)).size !== entries.length) {
+    throw new ApiError(400, 'Each body can appear only once in a term period.');
+  }
+
+  try {
+    const rows = await prisma.$transaction(async (tx) => {
+      const created = [];
+      for (const entry of entries) {
+        if (entry.isCurrent) {
+          await tx.term.updateMany({ where: { body: entry.body, isCurrent: true }, data: { isCurrent: false } });
+        }
+        created.push(
+          await tx.term.create({
+            data: {
+              name: termLabel(entry.body, entry.number),
+              body: entry.body,
+              number: entry.number,
+              startDate,
+              endDate,
+              isCurrent: entry.isCurrent,
+            },
+          })
+        );
+      }
+      return created;
+    });
+    await audit(res.locals.user, 'term.period_create', 'term', rows[0].id, {
+      startDate: startDate.toISOString().slice(0, 10),
+      terms: entries.map((entry) => termLabel(entry.body, entry.number)),
+    });
+    res.status(201).json(rows.map(termDto));
+  } catch (error) {
+    if (isTermUniqueError(error)) {
+      throw new ApiError(409, 'One of these term numbers already exists for its body. Check the Council, WDC or Staff term number.');
+    }
+    throw error;
+  }
+});
+
 adminRouter.post('/terms', requirePermission('people.manage'), async (req, res) => {
   const body = asObject(req.body);
-  const row = await prisma.term.create({ data: termData(body) });
-  await audit(res.locals.user, 'term.create', 'term', row.id, { name: row.name });
-  res.status(201).json(termDto(row));
+  const data = termData(body, true);
+  try {
+    const row = await prisma.$transaction(async (tx) => {
+      if (data.isCurrent) {
+        await tx.term.updateMany({ where: { body: data.body, isCurrent: true }, data: { isCurrent: false } });
+      }
+      return tx.term.create({ data });
+    });
+    await audit(res.locals.user, 'term.create', 'term', row.id, { name: row.name });
+    res.status(201).json(termDto(row));
+  } catch (error) {
+    if (isTermUniqueError(error)) throw new ApiError(409, `${data.name} already exists.`);
+    throw error;
+  }
 });
 
 adminRouter.put('/terms/:id', requirePermission('people.manage'), async (req, res) => {
   const id = uuidParam(req.params.id, 'Term id');
+  const existing = await prisma.term.findUnique({ where: { id } });
+  if (!existing) throw new ApiError(404, 'That term no longer exists.');
   const body = asObject(req.body);
-  const row = await prisma.term.update({ where: { id }, data: termData(body) });
-  await audit(res.locals.user, 'term.update', 'term', id, { name: row.name });
-  res.json(termDto(row));
+  const data = termData(body, false);
+  try {
+    const row = await prisma.$transaction(async (tx) => {
+      if (data.isCurrent) {
+        await tx.term.updateMany({ where: { body: data.body, isCurrent: true, id: { not: id } }, data: { isCurrent: false } });
+      }
+      // Terms sharing the same period keep a common start/end date when one of
+      // them is edited. Changing the dates updates every body in the period.
+      const datesChanged =
+        data.startDate.getTime() !== existing.startDate.getTime() ||
+        (data.endDate ? data.endDate.getTime() : null) !== (existing.endDate ? existing.endDate.getTime() : null);
+      if (datesChanged) {
+        await tx.term.updateMany({
+          where: { id: { not: id }, startDate: existing.startDate, endDate: existing.endDate },
+          data: { startDate: data.startDate, endDate: data.endDate },
+        });
+      }
+      return tx.term.update({ where: { id }, data });
+    });
+    await audit(res.locals.user, 'term.update', 'term', id, { name: row.name });
+    res.json(termDto(row));
+  } catch (error) {
+    if (isTermUniqueError(error)) throw new ApiError(409, `${data.name} already exists.`);
+    throw error;
+  }
 });
 
 adminRouter.delete('/terms/:id', requirePermission('people.manage'), async (req, res) => {
@@ -2426,7 +2576,7 @@ adminRouter.delete('/services/:id', requirePermission('services.manage'), async 
 function translationSettingsDto(row: { provider: string; apiKey: string; model: string | null } | null) {
   const provider = row && (TRANSLATION_PROVIDERS as readonly string[]).includes(row.provider)
     ? (row.provider as TranslationProvider)
-    : 'openai';
+    : 'gemini';
   const key = decryptSecret(row?.apiKey);
   return {
     provider,

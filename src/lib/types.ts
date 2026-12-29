@@ -376,9 +376,23 @@ export interface Term {
   id: string;
   name: string;
   body: GovernanceBody;
+  /** Term number counted per body (Council Term 5, WDC Term 3, …). */
+  number: number | null;
   startDate: string;
   endDate: string | null;
   isCurrent: boolean;
+}
+
+export interface TermPeriodEntry {
+  body: GovernanceBody;
+  number: number;
+  isCurrent: boolean;
+}
+
+export interface TermPeriodInput {
+  startDate: string;
+  endDate: string | null;
+  terms: TermPeriodEntry[];
 }
 
 export interface CommitteeMember {

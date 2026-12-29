@@ -15,7 +15,7 @@ export const DEFAULT_TRANSLATION_MODELS: Record<TranslationProvider, string> = {
   openai: 'gpt-4o-mini',
   anthropic: 'claude-3-5-haiku-latest',
   openrouter: 'openai/gpt-4o-mini',
-  gemini: 'gemini-2.0-flash',
+  gemini: 'gemini-3.5-flash-lite',
 };
 
 export class TranslationError extends Error {}
@@ -173,6 +173,8 @@ async function anthropicTranslate(
     .join('');
 }
 
+// Google AI Studio (Gemini API) — uses the Interactions API and an AI Studio
+// key (x-goog-api-key), not a Google Cloud Console service-account/key setup.
 async function geminiTranslate(
   text: string,
   from: TranslationLanguage,
@@ -180,26 +182,35 @@ async function geminiTranslate(
   apiKey: string,
   model: string
 ): Promise<string> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const data = await providerFetch(
-    url,
+    'https://generativelanguage.googleapis.com/v1beta/interactions',
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: instruction(from, to) }] },
-        contents: [{ role: 'user', parts: [{ text }] }],
-        generationConfig: { temperature: 0.2 },
+        model,
+        input: `${instruction(from, to)}\n\nText to translate:\n${text}`,
+        // Translation text is not chat history; do not keep it in Google's logs.
+        store: false,
       }),
     },
     apiKey
   );
-  const candidates = Array.isArray(data.candidates)
-    ? (data.candidates as Array<{ content?: { parts?: Array<{ text?: unknown }> } }>)
-    : [];
-  return (candidates[0]?.content?.parts ?? [])
-    .map((part) => (typeof part.text === 'string' ? part.text : ''))
-    .join('');
+  if (typeof data.status === 'string' && data.status !== 'completed') {
+    throw new TranslationError(
+      `The translation provider returned an error: ${errorDetail(data) || `status ${data.status}`}`
+    );
+  }
+  if (typeof data.output_text === 'string' && data.output_text.trim()) return data.output_text;
+  const steps = Array.isArray(data.steps) ? (data.steps as Array<{ type?: unknown; content?: unknown }>) : [];
+  const parts: string[] = [];
+  for (const step of steps) {
+    if (step.type !== 'model_output' || !Array.isArray(step.content)) continue;
+    for (const block of step.content as Array<{ type?: unknown; text?: unknown }>) {
+      if (block.type === 'text' && typeof block.text === 'string') parts.push(block.text);
+    }
+  }
+  return parts.join('');
 }
 
 export async function translateText(

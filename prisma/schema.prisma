@@ -132,7 +132,7 @@ model SiteSetting {
 
 model TranslationSetting {
   id        String   @id @default("default")
-  provider  String   @default("openai")
+  provider  String   @default("gemini")
   apiKey    String   @default("") @map("api_key")
   model     String?
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -327,6 +327,9 @@ model Term {
   id           String          @id @default(uuid()) @db.Uuid
   name         String
   body         GovernanceBody
+  // Term number is counted independently for each body: Council Term 5 and
+  // WDC Term 3 can run at the same time (same start/end dates = shared period).
+  number       Int?
   startDate    DateTime        @map("start_date") @db.Date
   endDate      DateTime?       @map("end_date") @db.Date
   isCurrent    Boolean         @default(false) @map("is_current")
@@ -334,6 +337,7 @@ model Term {
   updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
   appointments Appointment[]
 
+  @@unique([body, number])
   @@index([body, isCurrent])
   @@map("terms")
 }
