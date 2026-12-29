@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Search, Megaphone, ChevronRight } from 'lucide-react';
+import { Search, Megaphone, ChevronRight, Paperclip } from 'lucide-react';
+import { isPublicNotice } from '../lib/contentTypes';
 import { navigate } from '../lib/router';
 import { formatDate } from '../lib/format';
 import type { Announcement, AnnouncementType } from '../lib/types';
@@ -8,16 +9,15 @@ import type { StringKey } from '../lib/strings';
 import { ErrorState } from './LoadingState';
 import { PageHero } from '../components/PageHero';
 
+// Public notices (applications, deadlines, tenders) have their own page.
 const CATEGORY_TABS: { key: 'all' | AnnouncementType; labelKey: StringKey }[] = [
   { key: 'all', labelKey: 'announcements.tab.all' },
   { key: 'general', labelKey: 'announcements.tab.general' },
   { key: 'announcement', labelKey: 'announcements.tab.announcement' },
-  { key: 'notices', labelKey: 'announcements.tab.notices' },
   { key: 'press_releases', labelKey: 'announcements.tab.press_releases' },
   { key: 'for_rent', labelKey: 'announcements.tab.for_rent' },
   { key: 'seeking_to_rent', labelKey: 'announcements.tab.seeking_to_rent' },
   { key: 'tournaments', labelKey: 'announcements.tab.tournaments' },
-  { key: 'procurement_tender', labelKey: 'announcements.tab.procurement_tender' },
 ];
 
 function CategoryIcon() {
@@ -32,10 +32,11 @@ export function AnnouncementsPage({ announcements }: { announcements: Announceme
   const { t, pick, lang } = useLang();
   const [tab, setTab] = useState<(typeof CATEGORY_TABS)[number]['key']>('all');
   const [query, setQuery] = useState('');
+  const official = useMemo(() => announcements.filter((a) => !isPublicNotice(a.type)), [announcements]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return announcements.filter((a) => {
+    return official.filter((a) => {
       if (tab !== 'all' && a.type !== tab) return false;
       if (!q) return true;
       return (
@@ -48,9 +49,9 @@ export function AnnouncementsPage({ announcements }: { announcements: Announceme
         a.tagsDv.some((tag) => tag.toLowerCase().includes(q))
       );
     });
-  }, [announcements, tab, query]);
+  }, [official, tab, query]);
 
-  if (announcements.length === 0) {
+  if (official.length === 0) {
     return <ErrorState message={t('announcements.empty')} />;
   }
 
@@ -116,6 +117,12 @@ export function AnnouncementsPage({ announcements }: { announcements: Announceme
                   <span className="text-[11px] text-ink-400">
                     {formatDate(a.publishedDate, lang)}
                   </span>
+                  {(a.attachments?.length ?? 0) > 0 && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary-600">
+                      <Paperclip size={11} />
+                      {a.attachments.length}
+                    </span>
+                  )}
                   <ChevronRight
                     size={16}
                     className="ms-auto text-ink-300 transition-transform group-hover:translate-x-0.5 group-hover:text-accent-700 rtl:rotate-180 rtl:group-hover:-translate-x-0.5"

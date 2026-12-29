@@ -16,10 +16,12 @@ function formatBytes(bytes: number): string { if (bytes < 1024) return `${bytes}
 
 export function AnnouncementForm({
   initial,
+  defaultType = 'general',
   onSaved,
   onCancel,
 }: {
   initial: Announcement | null;
+  defaultType?: AnnouncementType;
   onSaved: (announcement: Announcement) => void;
   onCancel: () => void;
 }) {
@@ -28,7 +30,7 @@ export function AnnouncementForm({
     announcementNumber: initial?.announcementNumber ?? '',
     titleEn: initial?.titleEn ?? '',
     titleDv: initial?.titleDv ?? '',
-    type: initial?.type ?? 'general',
+    type: initial?.type ?? defaultType,
     summaryEn: initial?.summaryEn ?? '',
     summaryDv: initial?.summaryDv ?? '',
     bodyEn: initial?.bodyEn ?? '',

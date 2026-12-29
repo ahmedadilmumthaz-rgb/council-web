@@ -1,4 +1,5 @@
 import type { Announcement, AnnouncementAttachment,
+  IslandStat,
   OrgUnit,
   SittingAttachment, Appointment, AuditLog, Committee, CommitteeMembership, Document, Event, FontStyle, FormSubmission, FormTemplate, Gallery, GalleryItem, MediaAsset, PageHero, Milestone, NavItem, NewsArticle, PageText, Permission, Person, Project, ProjectUpdate, Publication, PublicationAttachment, RegistrationForm, Report, Resolution, ResolutionUpdate, Role, Service, SiteFont, SiteSetting, Sitting, SittingAgendaItem, SittingAttendance, SocialLink, Term, User } from './generated/prisma/client';
 import { fontUrl } from './fonts';
@@ -610,6 +611,21 @@ export function sittingDto(
     agendaItems: (row.agendaItems ?? []).map(agendaItemDto),
     attendance: (row.attendance ?? []).map(attendanceDto),
     attachments: (row.attachments ?? []).map(attachmentDto),
+  };
+}
+
+export function islandStatDto(row: IslandStat) {
+  return {
+    id: row.id,
+    labelEn: row.labelEn,
+    labelDv: row.labelDv,
+    valueEn: row.valueEn,
+    valueDv: row.valueDv,
+    descriptionEn: row.descriptionEn,
+    descriptionDv: row.descriptionDv,
+    icon: row.icon,
+    sortOrder: row.sortOrder,
+    isActive: row.isActive,
   };
 }
 

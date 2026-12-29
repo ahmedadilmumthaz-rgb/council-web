@@ -15,7 +15,10 @@ export const STRINGS = {
   'home.quick.title': { en: 'What are you looking for?', dv: 'ބޭނުންވަނީ ކޮން މައުލޫމާތެއް؟' },
   'home.ann.title': { en: 'Latest announcements', dv: 'އެންމެ ފަހުގެ އިޢުލާންތައް' },
   'home.sittings.title': { en: 'Recent sittings', dv: 'ފަހުގެ ޖަލްސާތައް' },
-  'home.news.title': { en: 'Latest news', dv: 'އެންމެ ފަހުގެ ޚަބަރު' },
+  'home.news.title': {
+    en: "News & community updates",
+    dv: "ޚަބަރާއި މުޖުތަމަޢުގެ ޙަރަކާތްތައް",
+  },
   'home.events.title': { en: 'Upcoming events', dv: 'އަންނަން އޮތް އިވެންޓްތައް' },
   'home.gallery.title': { en: 'From the gallery', dv: 'ގެލަރީން' },
   'home.viewAll': { en: 'View all', dv: 'ހުރިހާ އެއްޗެއް' },
@@ -106,19 +109,25 @@ export const STRINGS = {
   },
 
   'home.badge': {
-    en: 'Official publication · Vol. 38, No. 47',
-    dv: 'ރަސްމީ ޝާއިޢުކުރުން · ވޮލިއުމް 38، ނަންބަރު 47',
+    en: "Nellaidhoo Council · Maldives",
+    dv: "ނެލަދޫ ކައުންސިލް · ދިވެހިރާއްޖެ",
   },
   'home.title': {
-    en: 'The public record of laws, regulations & works in progress',
-    dv: 'ޤާނޫނުތަކާއި، ގަވާއިދުތަކާއި، ކުރިއަށްދާ މަސައްކަތްތަކުގެ ޢާންމު ރެކޯޑް',
+    en: "Welcome to Nellaidhoo — our island, our community",
+    dv: "ނެލަދޫއަށް މަރުޙަބާ — އަޅުގަނޑުމެންގެ ރަށް، އަޅުގަނޑުމެންގެ މުޖުތަމަޢު",
   },
   'home.subtitle': {
-    en: 'Every act, regulation and guideline published by the Office, and honest progress reporting on the projects it has awarded — including the ones behind schedule.',
-    dv: 'އޮފީހުން ޝާއިޢުކުރާ ކޮންމެ ޤާނޫނެއް، ގަވާއިދެއް އަދި މަގުދައްކާ ލިޔުމެއް، އަދި އެއޮފީހުން އަތުލައިގަންނަ މަޝްރޫޢުތަކުގެ ހަގީގަތް ކުރިއެރުން — ލަސްވެފައިވާ މަޝްރޫޢުތައް ވެސް ހިމެނޭގޮތަށެވެ.',
+    en: "Nellaidhoo Council serves our island community with open information, local services and a clear record of decisions. Explore what is happening on the island and how you can take part.",
+    dv: "ނެލަދޫ ކައުންސިލްއިން އަޅުގަނޑުމެންގެ ރަށުގެ މުޖުތަމަޢަށް ވަގިތެރި މަޢުލޫމާތާއި ޚިދުމަތްތަކާއި ޝަފްފާފް ނިންމުންތައް ފޯރުކޮށްދޭނެއެވެ. ރަށުގައި ހިނގަމުންދާ ކަންތަކާއި ތިޔަބޭފުޅުންނަށް ބައިވެރިވެވޭނެ ގޮތްތައް ބައްލަވައިލައްވާށެވެ.",
   },
-  'home.browse': { en: 'Browse publications', dv: 'ޕަބްލިކޭޝަންތައް ބަލާ' },
-  'home.projects': { en: 'Project progress', dv: 'މަޝްރޫޢުތަކުގެ ކުރިއެރުން' },
+  'home.browse': {
+    en: "Council services",
+    dv: "ކައުންސިލް ޚިދުމަތްތައް",
+  },
+  'home.projects': {
+    en: "Our council & WDC",
+    dv: "ކައުންސިލާއި އ.ތ. ކޮމެޓީ",
+  },
   'home.stat.islands': { en: 'Islands connected', dv: 'ގުޅިފައިވާ ރަށްތައް' },
   'home.stat.delivered': { en: 'Projects delivered', dv: 'ފުރިހަމަކުރި މަޝްރޫޢުތައް' },
   'home.stat.records': { en: 'Records published', dv: 'ޝާއިޢުކުރެވިފައިވާ ރެކޯޑްތައް' },
@@ -169,7 +178,10 @@ export const STRINGS = {
   'announcements.tab.all': { en: 'All', dv: 'ހުރިހާ' },
   'announcements.tab.general': { en: 'General', dv: 'ޢާންމު' },
   'announcements.tab.announcement': { en: 'Announcements', dv: 'އިޢުލާން' },
-  'announcements.tab.notices': { en: 'Notices', dv: 'ނޯޓިސް' },
+  'announcements.tab.notices': {
+    en: "Public notices",
+    dv: "ޢާންމު ނޯޓިސް",
+  },
   'announcements.tab.press_releases': { en: 'Press Releases', dv: 'ޕްރެސް ރިލީޒް' },
   'announcements.tab.for_rent': { en: 'For Rent', dv: 'ކުއްޔަށް' },
   'announcements.tab.seeking_to_rent': { en: 'Seeking to Rent', dv: 'ކުއްޔަށް ހޯދަނީ' },
@@ -948,6 +960,8 @@ export const STRINGS = {
   'admin.page.field.notice': { en: 'Notice text', dv: 'އިޢުލާނުގެ ލިޔުން' },
   'admin.retry': { en: 'Try again', dv: 'އަދިވެސް މަސައްކަތްކުރައްވާ' },
 
+  'admin.tab.dashboard': { en: "Dashboard", dv: "ޑޭޝްބޯޑް" },
+  'admin.tab.statistics': { en: "Statistics", dv: "ސްޓެޓިސްޓިކްސް" },
   'admin.tab.branding': { en: 'Site settings', dv: 'ސައިޓް ސެޓިންގްސް' },
   'admin.tab.translation': { en: 'Translation', dv: 'ތަރުވްހކާ' },
   'admin.tab.backup': { en: 'Backup & restore', dv: 'ބެކަޕް އަދި ރީސްޓޯ' },
@@ -1248,7 +1262,18 @@ export const STRINGS = {
   'forms.success': { en: 'Your registration was submitted. Thank you.', dv: 'ރަޖިސްޓްރޭޝަން ހުށަހެޅިއްޖެ. ޝުކުރިއްޔާ.' },
   'forms.required': { en: 'This field is required.', dv: 'މި ފީލްޑް ކޮންމެހެން ބޭނުންވާނެ.' },
   'forms.select': { en: 'Select an option', dv: 'އޮޕްޝަނެއް ނަގާ' },
-  'forms.sectionTitle': { en: 'Registration', dv: 'ރަޖިސްޓްރޭޝަން' }
+  'forms.sectionTitle': { en: 'Registration', dv: 'ރަޖިސްޓްރޭޝަން' },
+  'home.ann.featured': { en: "Featured", dv: "ޚާއްޞަ" },
+  'home.ann.readMore': { en: "Read more", dv: "އިތުރަށް ކިޔާލައްވާ" },
+  'home.ann.attachments': { en: "{count} attachment(s)", dv: "{count} ފައިލް" },
+  'home.notices.title': { en: "Public notices", dv: "ޢާންމު ނޯޓިސް" },
+  'notices.title': { en: "Public notices", dv: "ޢާންމު ނޯޓިސް" },
+  'notices.subtitle': { en: "Applications, deadlines, tenders and information requiring public attention.", dv: "އެޕްލިކޭޝަންތައް، މުއްދަތުތައް، ޓެންޑަރތަކާއި ޢާންމުންގެ ސަމާލުކަމަށް ބޭނުންވާ މަޢުލޫމާތު." },
+  'notices.empty': { en: "No public notices have been published yet.", dv: "އަދި ޢާންމު ނޯޓިސްއެއް ޝާއިޢުކޮށްފައި ނެތެވެ." },
+  'admin.tab.notices': { en: "Public notices", dv: "ޢާންމު ނޯޓިސް" },
+  'admin.notices.add': { en: "Add public notice", dv: "ޢާންމު ނޯޓިސް އިތުރުކުރޭ" },
+  'admin.notices.count': { en: "{count} public notice(s)", dv: "{count} ޢާންމު ނޯޓިސް" },
+  'admin.notices.none': { en: "No public notices yet.", dv: "އަދި ޢާންމު ނޯޓިސްއެއް ނެތެވެ." },
 } satisfies Record<string, Translation>;
 
 export type StringKey = keyof typeof STRINGS;

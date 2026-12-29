@@ -2,6 +2,7 @@ export type Route =
   | 'home'
   | 'publications'
   | 'announcements'
+  | 'public-notices'
   | 'projects'
   | 'about'
   | 'council'
@@ -30,6 +31,7 @@ export type Route =
 const LIST_ROUTES = [
   'publications',
   'announcements',
+  'public-notices',
   'projects',
   'about',
   'council',

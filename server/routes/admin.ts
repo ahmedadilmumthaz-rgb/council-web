@@ -88,6 +88,8 @@ import {
 import { audit } from '../audit';
 import { organisationRouter } from './organisation';
 import { backupRouter } from './backup';
+import { islandStatsRouter } from './island-stats';
+import { dashboardRouter } from './dashboard';
 import { decryptSecret, encryptSecret } from '../secrets';
 import {
   DEFAULT_TRANSLATION_MODELS,
@@ -317,6 +319,8 @@ for (const type of Object.keys(WORKFLOW_TYPES)) {
 adminRouter.use('/workflow', workflowRouter);
 adminRouter.use('/organisation', organisationRouter);
 adminRouter.use('/backup', backupRouter);
+adminRouter.use('/island-stats', islandStatsRouter);
+adminRouter.use('/dashboard', dashboardRouter);
 adminRouter.use(
   '/agenda-items',
   workflowChildGuard('sittings', 'sittingId', async (id) => (await prisma.sittingAgendaItem.findUnique({ where: { id } }))?.sittingId),

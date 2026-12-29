@@ -10,6 +10,7 @@ import type {
   AuditLog,
   BilingualText,
   Committee,
+  DashboardData,
   OrgUnit,
   OrgUnitInput,
   LegacyOrgUnitInput,
@@ -36,6 +37,8 @@ import type {
   FormSubmission,
   FormTemplate,
   FormTemplateInput,
+  IslandStat,
+  IslandStatInput,
   MediaAsset,
   MediaAssetInput,
   Milestone,
@@ -87,6 +90,7 @@ import type {
   Term,
   TermInput,
   TermPeriodInput,
+  TranslationCoverage,
   TranslationLanguage,
   TranslationSettings,
   TranslationSettingsInput,
@@ -204,6 +208,10 @@ export function adminDeleteAnnouncement(id: string) {
   });
 }
 
+
+export async function fetchHomeStats(): Promise<IslandStat[]> {
+  return request<IslandStat[]>('/api/home-stats');
+}
 
 export async function fetchPages(): Promise<SitePages> {
   return request<SitePages>('/api/pages');
@@ -675,6 +683,20 @@ export const adminApi = {
       return request<SiteSettings>('/api/admin/share-image', { method: 'POST', body });
     },
     removeShareImage: () => request<SiteSettings>('/api/admin/share-image', { method: 'DELETE' }),
+  },
+
+  dashboard: {
+    get: () => request<DashboardData>('/api/admin/dashboard'),
+    coverage: () => request<TranslationCoverage>('/api/admin/dashboard/translation-coverage'),
+  },
+
+  islandStats: {
+    list: () => request<IslandStat[]>('/api/admin/island-stats'),
+    create: (input: IslandStatInput) =>
+      request<IslandStat>('/api/admin/island-stats', { method: 'POST', body: JSON.stringify(input) }),
+    update: (id: string, input: IslandStatInput) =>
+      request<IslandStat>(`/api/admin/island-stats/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+    remove: (id: string) => request<void>(`/api/admin/island-stats/${id}`, { method: 'DELETE' }),
   },
 
   backup: {

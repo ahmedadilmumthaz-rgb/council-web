@@ -21,6 +21,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 const SECTION_STRING_KEYS: Record<string, StringKey> = {
   publications: 'pubs.title',
   announcements: 'announcements.title',
+  'public-notices': 'notices.title',
   projects: 'projects.title',
   about: 'about.title',
   council: 'council.title',
@@ -40,6 +41,7 @@ const SECTION_STRING_KEYS: Record<string, StringKey> = {
 const SECTION_LABEL_EN: Record<string, string> = {
   publications: 'Publications',
   announcements: 'Announcements',
+  'public-notices': 'Public notices',
   projects: 'Projects',
   about: 'About',
   council: 'Council',
@@ -108,6 +110,7 @@ interface PageShare {
   title: string;
   description: string | null;
   imageUrl: string | null;
+  typeKey?: string;
 }
 
 async function contentShare(base: string, id: string, lang: ShareLanguage, origin: string): Promise<PageShare | null> {
@@ -124,6 +127,8 @@ async function contentShare(base: string, id: string, lang: ShareLanguage, origi
           pickLanguage(lang, row.bodyEn, row.bodyDv)
         ),
         imageUrl: null,
+        // Public notices use a different content type label in share previews.
+        typeKey: row.type === 'notices' || row.type === 'procurement_tender' ? 'public-notices' : 'announcements',
       };
     }
     case 'publications': {
@@ -263,7 +268,7 @@ export async function buildHeadMetaForPath(
     if (!DETAIL_ID_PREFIX[baseKey] || !UUID_PATTERN.test(id)) return base;
     const share = await contentShare(baseKey, id, lang, origin);
     if (!share) return base;
-    const label = sectionLabel(baseKey, lang);
+    const label = sectionLabel(share.typeKey ?? baseKey, lang);
     const pageTitle = `${label} - ${share.title}`;
     return buildHeadMeta(row, origin, path, {
       title: pageTitle,

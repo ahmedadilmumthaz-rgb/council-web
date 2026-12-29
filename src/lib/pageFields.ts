@@ -33,42 +33,6 @@ export const PAGE_SECTIONS: Record<PageName, PageSectionDef[]> = {
       ],
     },
     {
-      id: 'stats',
-      titleKey: 'admin.page.section.stats',
-      fields: [
-        {
-          key: 'home.stat.islands',
-          labelKey: 'admin.page.field.statLabel',
-          labelVars: { n: 1 },
-        },
-        {
-          key: 'home.stat.islands.value',
-          labelKey: 'admin.page.field.statValue',
-          labelVars: { n: 1 },
-        },
-        {
-          key: 'home.stat.delivered',
-          labelKey: 'admin.page.field.statLabel',
-          labelVars: { n: 2 },
-        },
-        {
-          key: 'home.stat.delivered.value',
-          labelKey: 'admin.page.field.statValue',
-          labelVars: { n: 2 },
-        },
-        {
-          key: 'home.stat.records',
-          labelKey: 'admin.page.field.statLabel',
-          labelVars: { n: 3 },
-        },
-        {
-          key: 'home.stat.records.value',
-          labelKey: 'admin.page.field.statValue',
-          labelVars: { n: 3 },
-        },
-      ],
-    },
-    {
       id: 'latest',
       titleKey: 'admin.page.section.latest',
       fields: [

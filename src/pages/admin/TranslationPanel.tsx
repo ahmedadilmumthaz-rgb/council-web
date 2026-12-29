@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Languages, Loader2, Save, Trash2 } from 'lucide-react';
 import { Field, inputClass } from '../../components/admin/Fields';
 import { adminApi, errorMessage } from '../../lib/api';
-import type { TranslationProvider, TranslationSettings } from '../../lib/types';
+import type { TranslationCoverage, TranslationProvider, TranslationSettings } from '../../lib/types';
 
 const PROVIDERS: { value: TranslationProvider; label: string; hint: string }[] = [
   {
@@ -44,6 +44,20 @@ export function TranslationPanel() {
   const [testBusy, setTestBusy] = useState(false);
   const [testResult, setTestResult] = useState<string | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
+  const [coverage, setCoverage] = useState<TranslationCoverage | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    adminApi.dashboard
+      .coverage()
+      .then((result) => {
+        if (active) setCoverage(result);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -266,6 +280,76 @@ export function TranslationPanel() {
           </div>
         )}
       </div>
+
+      {coverage && (
+        <div className="rounded-2xl border border-ink-100 bg-white p-5 shadow-card sm:p-6">
+          <h3 className="font-display text-base font-bold text-ink-900">Translation status</h3>
+          <p className="mt-1 text-sm text-ink-500">
+            Calculated from the current content across the CMS. A field counts as complete in a language when that language
+            is filled in.
+          </p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            {(['en', 'dv'] as const).map((lang) => {
+              const value = lang === 'en' ? coverage.enPercent : coverage.dvPercent;
+              const count = lang === 'en' ? coverage.en : coverage.dv;
+              return (
+                <div key={lang}>
+                  <div className="flex items-center justify-between text-xs font-semibold text-ink-600">
+                    <span>{lang === 'en' ? 'English' : 'Dhivehi'}</span>
+                    <span>
+                      {value}% complete ({count}/{coverage.total})
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-ink-100">
+                    <div
+                      className={`h-full rounded-full ${lang === 'en' ? 'bg-primary-600' : 'bg-accent-500'}`}
+                      style={{ width: `${value}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[460px] text-sm">
+              <thead>
+                <tr className="border-b border-ink-100 text-start text-[11px] uppercase tracking-wide text-ink-400">
+                  <th className="py-2 pe-3 text-start font-semibold">Section</th>
+                  <th className="py-2 pe-3 text-start font-semibold">Fields</th>
+                  <th className="py-2 pe-3 text-start font-semibold">English</th>
+                  <th className="py-2 text-start font-semibold">Dhivehi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink-100">
+                {coverage.modules.map((module) => (
+                  <tr key={module.key}>
+                    <td className="py-2 pe-3 font-medium text-ink-800">{module.label}</td>
+                    <td className="py-2 pe-3 text-ink-500">{module.total}</td>
+                    <td className="py-2 pe-3">
+                      <div className="flex items-center gap-2">
+                        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-ink-100">
+                          <div className="h-full rounded-full bg-primary-600" style={{ width: `${module.enPercent}%` }} />
+                        </div>
+                        <span className="text-xs text-ink-600">{module.enPercent}%</span>
+                      </div>
+                    </td>
+                    <td className="py-2">
+                      <div className="flex items-center gap-2">
+                        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-ink-100">
+                          <div className="h-full rounded-full bg-accent-500" style={{ width: `${module.dvPercent}%` }} />
+                        </div>
+                        <span className={`text-xs ${module.dvPercent < 100 ? 'font-semibold text-warning-700' : 'text-ink-600'}`}>
+                          {module.dvPercent}%
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

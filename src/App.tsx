@@ -6,6 +6,7 @@ import { defaultBranding } from '@/lib/branding';
 import { HomePage } from '@/pages/HomePage';
 import { PublicationsPage } from '@/pages/PublicationsPage';
 import { AnnouncementsPage } from '@/pages/AnnouncementsPage';
+import { PublicNoticesPage } from '@/pages/PublicNoticesPage';
 import { AnnouncementDetail } from '@/pages/AnnouncementDetail';
 import { ProjectsPage } from '@/pages/ProjectsPage';
 import { AboutPage } from '@/pages/AboutPage';
@@ -32,12 +33,12 @@ import { AdminPage } from '@/pages/admin/AdminPage';
 import { Drawer } from '@/components/Drawer';
 import { LoadingState, ErrorState } from '@/pages/LoadingState';
 import { currentRoute, navigate, routeToPath, type Route } from '@/lib/router';
-import { fetchPublications, fetchProjects, fetchMilestones, fetchSettings, fetchPages, fetchAnnouncements, fetchPeople, fetchCommittees, fetchSittings, fetchResolutions, fetchNews, fetchDocuments, fetchReports, fetchShareMeta, fetchEvents, fetchServices, fetchGalleries, fetchHeroes } from '@/lib/api';
+import { fetchPublications, fetchProjects, fetchMilestones, fetchSettings, fetchPages, fetchHomeStats, fetchAnnouncements, fetchPeople, fetchCommittees, fetchSittings, fetchResolutions, fetchNews, fetchDocuments, fetchReports, fetchShareMeta, fetchEvents, fetchServices, fetchGalleries, fetchHeroes } from '@/lib/api';
 import { applySiteFonts } from '@/lib/font';
 import { applyBrandColors } from '@/lib/colors';
 import { applyDocumentMeta, applyShareMeta } from '@/lib/meta';
 import { useLang } from '@/lib/i18n';
-import type { Announcement, Committee, Document, Event, Gallery, Milestone, NavItem, NewsArticle, PageHeroSettings, Person, Project, Publication, Report, Resolution, Service, SiteBranding, SitePages, Sitting, SocialLink } from '@/lib/types';
+import type { Announcement, Committee, Document, Event, Gallery, IslandStat, Milestone, NavItem, NewsArticle, PageHeroSettings, Person, Project, Publication, Report, Resolution, Service, SiteBranding, SitePages, Sitting, SocialLink } from '@/lib/types';
 
 interface GazetteData {
   pubs: Publication[];
@@ -55,6 +56,7 @@ interface GazetteData {
   services: Service[];
   galleries: Gallery[];
   heroes: PageHeroSettings[];
+  stats: IslandStat[];
 }
 
 function App() {
@@ -152,9 +154,9 @@ function App() {
     setData(null);
     setFailed(false);
 
-    Promise.all([fetchPublications(), fetchProjects(), fetchMilestones(), fetchAnnouncements(), fetchPeople(), fetchCommittees(), fetchSittings(), fetchResolutions(), fetchNews(), fetchDocuments(), fetchReports(), fetchEvents(), fetchServices(), fetchGalleries(), fetchHeroes().catch(() => [])])
-      .then(([pubs, projects, milestones, announcements, people, committees, sittings, resolutions, news, documents, reports, events, services, galleries, heroes]) => {
-        if (!cancelled) setData({ pubs, projects, milestones, announcements, people, committees, sittings, resolutions, news, documents, reports, events, services, galleries, heroes });
+    Promise.all([fetchPublications(), fetchProjects(), fetchMilestones(), fetchAnnouncements(), fetchPeople(), fetchCommittees(), fetchSittings(), fetchResolutions(), fetchNews(), fetchDocuments(), fetchReports(), fetchEvents(), fetchServices(), fetchGalleries(), fetchHeroes().catch(() => []), fetchHomeStats().catch(() => [])])
+      .then(([pubs, projects, milestones, announcements, people, committees, sittings, resolutions, news, documents, reports, events, services, galleries, heroes, stats]) => {
+        if (!cancelled) setData({ pubs, projects, milestones, announcements, people, committees, sittings, resolutions, news, documents, reports, events, services, galleries, heroes, stats });
       })
       .catch(() => {
         if (!cancelled) setFailed(true);
@@ -199,11 +201,14 @@ function App() {
       sittings={data.sittings}
       events={data.events}
       galleries={data.galleries}
+      stats={data.stats}
     />;
   } else if (route === 'publications') {
     content = <PublicationsPage pubs={data.pubs} />;
   } else if (route === 'announcements') {
     content = <AnnouncementsPage announcements={data.announcements} />;
+  } else if (route === 'public-notices') {
+    content = <PublicNoticesPage announcements={data.announcements} />;
   } else if (route.startsWith('announcement-')) {
     const id = route.slice('announcement-'.length);
     const announcement = data.announcements.find((a) => a.id === id);

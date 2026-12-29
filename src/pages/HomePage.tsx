@@ -1,7 +1,7 @@
 import {
   Scale,
   FileText,
-  BookOpen,
+  Landmark,
   ArrowRight,
   Megaphone,
   ArrowUpRight,
@@ -10,7 +10,8 @@ import {
 import { navigate } from '../lib/router';
 import { formatDate } from '../lib/format';
 import { SECTOR_EMOJI, PROJECT_STATUS_STYLE, PROJECT_BAR_COLOR } from '../lib/format';
-import type { PageContent, Publication, Project } from '../lib/types';
+import type { IslandStat, PageContent, Publication, Project } from '../lib/types';
+import { statIcon } from '../lib/statIcons';
 import { useLang } from '../lib/i18n';
 import { pageCopy } from '../lib/pageCopy';
 import { HeroMedia, heroHeightClass, useHero } from '../components/PageHero';
@@ -19,12 +20,6 @@ import { LatestUpdates, QuickLinks, type HomeUpdates } from '../components/HomeS
 
 const HERO_IMG =
   'https://images.pexels.com/photos/7914465/pexels-photo-7914465.jpeg?auto=compress&cs=tinysrgb&w=1600';
-
-const HERO_STATS = [
-  { labelKey: 'home.stat.islands', valueKey: 'home.stat.islands.value' },
-  { labelKey: 'home.stat.delivered', valueKey: 'home.stat.delivered.value' },
-  { labelKey: 'home.stat.records', valueKey: 'home.stat.records.value' },
-] as const;
 
 function CategoryIcon({ category }: { category: string }) {
   return (
@@ -52,11 +47,13 @@ export function HomePage({
   pubs,
   projects,
   content,
+  stats,
   ...updates
 }: HomeUpdates & {
   pubs: Publication[];
   projects: Project[];
   content: PageContent;
+  stats: IslandStat[];
 }) {
   const { t, pick, lang } = useLang();
   const c = (key: StringKey) => pageCopy(content, lang, t, key);
@@ -75,7 +72,7 @@ export function HomePage({
       {/* Hero */}
       <section className="mx-auto max-w-6xl px-4 pt-8 sm:px-6">
         <div
-          className={`relative flex flex-col justify-end overflow-hidden rounded-3xl shadow-card ${heroHeightClass(hero)}`}
+          className={`relative isolate flex min-h-[26rem] flex-col justify-end overflow-hidden rounded-[2rem] shadow-card sm:min-h-[32rem] ${heroHeightClass(hero)}`}
           style={hero?.background ? { background: hero.background } : undefined}
         >
           {hero && (hero.mode !== 'none' || hero.background) ? (
@@ -87,47 +84,84 @@ export function HomePage({
                 alt={c('home.heroAlt')}
                 className="absolute inset-0 h-full w-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-r from-primary-950/95 via-primary-950/80 to-primary-900/40" />
+              <div className="absolute inset-0 bg-gradient-to-tr from-primary-950 via-primary-950/85 to-primary-800/25" />
             </>
           )}
-          <div className="relative px-6 py-14 sm:px-12 sm:py-20 lg:py-24">
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-1.5 text-xs font-medium text-white backdrop-blur">
+          {(hero && (hero.mode !== 'none' || hero.background)) && (
+            <div className="absolute inset-0 bg-gradient-to-t from-primary-950/80 via-primary-950/20 to-transparent" />
+          )}
+          <div className="pointer-events-none absolute -end-24 -top-24 h-72 w-72 rounded-full bg-accent-400/25 blur-3xl" />
+          <div className="pointer-events-none absolute -start-16 bottom-0 h-64 w-64 rounded-full bg-primary-300/25 blur-3xl" />
+
+          <div className="relative px-6 py-14 sm:px-12 sm:py-20 lg:px-16 lg:py-24">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-white backdrop-blur">
               <span className="h-1.5 w-1.5 rounded-full bg-accent-300" />
               {c('home.badge')}
             </span>
-            <h1 className="mt-6 max-w-2xl font-title text-4xl font-extrabold leading-[1.12] tracking-tight text-white sm:text-5xl" style={textStyle}>
+            <h1
+              className="mt-6 max-w-3xl font-title text-4xl font-extrabold leading-[1.08] tracking-tight text-white sm:text-5xl lg:text-6xl"
+              style={textStyle}
+            >
               {c('home.title')}
             </h1>
-            <p className="mt-5 max-w-xl font-subtitle text-base leading-relaxed text-primary-100" style={textStyle}>
+            <div className="mt-6 h-1 w-20 rounded-full bg-accent-400" />
+            <p className="mt-5 max-w-2xl font-subtitle text-base leading-relaxed text-primary-100 sm:text-lg" style={textStyle}>
               {c('home.subtitle')}
             </p>
-            <div className="mt-8 flex flex-wrap gap-3">
+            <div className="mt-9 flex flex-wrap gap-3">
               <button
-                onClick={() => navigate('publications')}
-                className="inline-flex items-center gap-2 rounded-full bg-accent-400 px-6 py-3 text-sm font-semibold text-primary-950 shadow-card transition-all hover:bg-accent-300 hover:shadow-card-hover"
+                type="button"
+                onClick={() => navigate('services')}
+                className="inline-flex items-center gap-2 rounded-full bg-accent-400 px-7 py-3.5 text-sm font-semibold text-primary-950 shadow-card transition-all hover:-translate-y-0.5 hover:bg-accent-300 hover:shadow-card-hover"
               >
-                <BookOpen size={16} />
+                <Landmark size={17} />
                 {c('home.browse')}
               </button>
               <button
-                onClick={() => navigate('projects')}
-                className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/10 px-6 py-3 text-sm font-semibold text-white backdrop-blur transition-colors hover:bg-white/20"
+                type="button"
+                onClick={() => navigate('council')}
+                className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/10 px-7 py-3.5 text-sm font-semibold text-white backdrop-blur transition-colors hover:bg-white/20"
               >
                 {c('home.projects')}
-                <ArrowRight size={16} className="rtl:rotate-180" />
+                <ArrowRight size={17} className="rtl:rotate-180" />
               </button>
-            </div>
-            <div className="mt-10 flex flex-wrap gap-8 border-t border-white/15 pt-6">
-              {HERO_STATS.map((s) => (
-                <div key={s.labelKey}>
-                  <p className="font-display text-2xl font-bold text-white">{c(s.valueKey)}</p>
-                  <p className="text-xs text-primary-200">{c(s.labelKey)}</p>
-                </div>
-              ))}
             </div>
           </div>
         </div>
       </section>
+
+      {/* Island statistic cards (controlled in Admin -> Home) */}
+      {stats.length > 0 && (
+        <section className="mx-auto max-w-6xl px-4 pt-8 sm:px-6" aria-label="Island statistics">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {stats.map((stat) => {
+              const Icon = statIcon(stat.icon);
+              const description = pick(stat.descriptionEn, stat.descriptionDv);
+              return (
+                <article
+                  key={stat.id}
+                  className="rounded-2xl border border-ink-100 bg-white p-5 shadow-card transition-all hover:-translate-y-0.5 hover:shadow-card-hover"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="font-display text-2xl font-extrabold tracking-tight text-ink-900 sm:text-3xl">
+                        {pick(stat.valueEn, stat.valueDv)}
+                      </p>
+                      <p className="mt-1 text-sm font-semibold leading-snug text-ink-800">
+                        {pick(stat.labelEn, stat.labelDv)}
+                      </p>
+                    </div>
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary-50 text-primary-700">
+                      <Icon size={20} />
+                    </span>
+                  </div>
+                  {description && <p className="mt-3 text-xs leading-relaxed text-ink-500">{description}</p>}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <QuickLinks />
       <LatestUpdates {...updates} />

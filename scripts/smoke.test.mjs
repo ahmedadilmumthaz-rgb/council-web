@@ -568,6 +568,26 @@ test('link previews show content type + title in the configured share language',
   assert.equal((await shareMeta('/announcements')).title, 'Announcements');
   assert.equal((await shareMeta('/reports')).title, 'Reports');
 
+  // Public notices are separated from general announcements and labelled as
+  // such in link previews and on their own list page.
+  const noticeRes = await admin('/admin/announcements', 'POST', {
+    announcementNumber: 'SHARE-NOTICE-1', type: 'notices',
+    titleEn: 'Tender for harbour repairs', titleDv: 'ލިޔާގެ ރަށްވެހިން އަށް ޓެންޑަރ',
+    summaryEn: 'Applications close soon.', summaryDv: 'މުއްދަތު ގާތްވެއްޖެ.',
+    bodyEn: 'Public notice body.', bodyDv: 'ނޯޓިސްގެ ހަށިގަނޑު.',
+    publishedDate: '2026-12-29', tagsEn: [], tagsDv: [],
+  });
+  assert.equal(noticeRes.status, 201);
+  const noticeEnMeta = await shareMeta(`/announcements/${noticeRes.body.id}`);
+  assert.equal(noticeEnMeta.title, 'Public notices - Tender for harbour repairs');
+  assert.equal((await shareMeta('/public-notices')).title, 'Public notices');
+  await setShareLanguage('dv');
+  const noticeDvMeta = await shareMeta(`/announcements/${noticeRes.body.id}`);
+  assert.equal(noticeDvMeta.locale, 'dv_MV');
+  assert.ok(noticeDvMeta.title.endsWith(' - ލިޔާގެ ރަށްވެހިން އަށް ޓެންޑަރ'));
+  assert.ok(!noticeDvMeta.title.startsWith('Announcements'));
+  await setShareLanguage('en');
+
   // Unpublished reports are never exposed through sharing metadata.
   const draftRes = await admin('/admin/reports', 'POST', {
     titleEn: 'Secret Draft Report', titleDv: 'ސިއްރު ޑްރާފްޓް', type: 'annual',
@@ -677,6 +697,88 @@ test('backup and restore: content, settings and uploads restore without touching
   const invalid = await admin('/admin/backup/restore', 'POST', invalidForm);
   assert.equal(invalid.status, 400);
   assert.equal((await visitor('/settings')).body.branding.siteName.en, beforeBranding.siteName.en);
+});
+
+test('home island statistics: seeded cards, CMS CRUD and active ordering', async () => {
+  const seeded = (await visitor('/home-stats')).body;
+  assert.equal(seeded.length, 6);
+  assert.deepEqual(seeded.map((stat) => stat.labelEn), [
+    'Total population',
+    'Male / female population',
+    'Registered / operating businesses',
+    'Foreign residents',
+    'Households',
+    'Island land area',
+  ]);
+  assert.deepEqual(seeded.map((stat) => stat.icon), ['users', 'user-round', 'store', 'globe', 'home', 'map']);
+  assert.deepEqual(seeded.map((stat) => stat.descriptionEn), [
+    'Community size',
+    'Demographics',
+    'Economic activity',
+    'Workforce and demographics',
+    'Residential profile',
+    'Geography and development',
+  ]);
+  assert.ok(seeded.every((stat) => stat.valueEn === '—' && stat.isActive));
+
+  const payload = {
+    labelEn: 'Test Statistic', labelDv: 'ޓެސްޓް', valueEn: '42', valueDv: '42',
+    descriptionEn: 'Test reason', descriptionDv: '', icon: 'building', sortOrder: 99, isActive: true,
+  };
+  assert.equal((await staff.secretary('/admin/island-stats', 'POST', payload)).status, 403);
+  assert.equal((await admin('/admin/island-stats', 'POST', { ...payload, valueEn: '', valueDv: '' })).status, 400);
+  assert.equal((await admin('/admin/island-stats', 'POST', { ...payload, icon: 'not-an-icon' })).status, 400);
+
+  const created = await admin('/admin/island-stats', 'POST', payload);
+  assert.equal(created.status, 201);
+  const id = created.body.id;
+  let publicStats = (await visitor('/home-stats')).body;
+  assert.equal(publicStats.length, 7);
+  assert.equal(publicStats[6].id, id);
+
+  // Inactive cards are hidden from the public API; sorting follows sortOrder.
+  const hidden = await admin(`/admin/island-stats/${id}`, 'PUT', { ...payload, isActive: false, sortOrder: 0 });
+  assert.equal(hidden.status, 200);
+  publicStats = (await visitor('/home-stats')).body;
+  assert.equal(publicStats.length, 6);
+  assert.ok(!publicStats.some((stat) => stat.id === id));
+
+  const shownFirst = await admin(`/admin/island-stats/${id}`, 'PUT', { ...payload, valueEn: '1,234', valueDv: '1234', sortOrder: 0, isActive: true });
+  assert.equal(shownFirst.status, 200);
+  publicStats = (await visitor('/home-stats')).body;
+  assert.equal(publicStats[0].id, id);
+  assert.equal(publicStats[0].valueEn, '1,234');
+
+  assert.equal((await admin(`/admin/island-stats/${id}`, 'DELETE')).status, 204);
+  assert.equal((await visitor('/home-stats')).body.length, 6);
+});
+
+test('CMS dashboard and translation coverage use live data', async () => {
+  assert.equal((await visitor('/admin/dashboard')).status, 401);
+
+  const dash = await admin('/admin/dashboard');
+  assert.equal(dash.status, 200);
+  assert.ok(dash.body.stats.publications >= 1);
+  assert.ok(dash.body.stats.announcements >= 1);
+  assert.equal(typeof dash.body.stats.pendingReviews, 'number');
+  assert.equal(dash.body.canViewAudit, true);
+  assert.ok(dash.body.recentActivity.length > 0);
+  assert.ok(dash.body.recentActivity[0].createdAt);
+  assert.ok(dash.body.coverage.total > 0);
+  assert.ok(dash.body.coverage.enPercent >= 0 && dash.body.coverage.enPercent <= 100);
+  assert.ok(dash.body.coverage.dvPercent >= 0 && dash.body.coverage.dvPercent <= 100);
+  const publications = dash.body.coverage.modules.find((module) => module.key === 'publications');
+  assert.ok(publications && publications.total > 0);
+  assert.ok(publications.enPercent >= 0 && publications.dvPercent >= 0);
+
+  const staffDash = await staff.secretary('/admin/dashboard');
+  assert.equal(staffDash.status, 200);
+  assert.equal(staffDash.body.canViewAudit, false);
+  assert.deepEqual(staffDash.body.recentActivity, []);
+
+  const coverage = await admin('/admin/dashboard/translation-coverage');
+  assert.equal(coverage.status, 200);
+  assert.equal(coverage.body.total, dash.body.coverage.total);
 });
 
 test('each body is approved by its own approver, and staff notes stay private', async () => {

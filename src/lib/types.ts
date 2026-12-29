@@ -891,6 +891,71 @@ export interface PageHeroSettings {
 
 export type ReportType = 'six_monthly' | 'annual' | 'development_plan' | 'wdc' | 'lga' | 'project_progress' | 'other';
 
+export interface IslandStat {
+  id: string;
+  labelEn: string;
+  labelDv: string;
+  valueEn: string;
+  valueDv: string;
+  descriptionEn: string;
+  descriptionDv: string;
+  icon: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export type IslandStatInput = Omit<IslandStat, 'id'>;
+
+export interface TranslationCoverageModule {
+  key: string;
+  label: string;
+  total: number;
+  en: number;
+  dv: number;
+  enPercent: number;
+  dvPercent: number;
+}
+
+export interface TranslationCoverage {
+  total: number;
+  en: number;
+  dv: number;
+  enPercent: number;
+  dvPercent: number;
+  modules: TranslationCoverageModule[];
+}
+
+export interface DashboardActivity {
+  id: string;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  username: string;
+  createdAt: string;
+}
+
+export interface DashboardStats {
+  publications: number;
+  announcements: number;
+  projects: number;
+  pendingReviews: number;
+  news: number;
+  documents: number;
+  reports: number;
+  events: number;
+  services: number;
+  people: number;
+  media: number;
+  galleries: number;
+}
+
+export interface DashboardData {
+  stats: DashboardStats;
+  recentActivity: DashboardActivity[];
+  canViewAudit: boolean;
+  coverage: TranslationCoverage;
+}
+
 export interface BackupRestoreSummary {
   ok?: boolean;
   backupCreatedAt: string;

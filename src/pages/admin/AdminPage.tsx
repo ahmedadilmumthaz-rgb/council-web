@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, LogOut, Pencil, Plus, Trash2, Film, FileImage } from 'lucide-react';
+import { ArrowLeft, LayoutDashboard, LogOut, Menu, Pencil, Plus, Trash2, Film, FileImage, X } from 'lucide-react';
 import { adminApi, ApiRequestError, errorMessage } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { useLang } from '../../lib/i18n';
@@ -14,6 +14,10 @@ import { LoadingState } from '../LoadingState';
 import { BrandingPanel } from './BrandingPanel';
 import { TranslationPanel } from './TranslationPanel';
 import { BackupPanel } from './BackupPanel';
+import { IslandStatsManager } from './IslandStatsManager';
+import { DashboardPanel } from './DashboardPanel';
+import { ADMIN_NAV_GROUPS, canSeeAdminItem, type AdminTab } from './adminNav';
+import { isPublicNotice } from '../../lib/contentTypes';
 import { BrandFontsPanel } from './BrandFontsPanel';
 import { FormsManager } from './FormsManager';
 import { MenuBuilder } from './MenuBuilder';
@@ -72,7 +76,7 @@ export function AdminPage({
   }
 
   return (
-    <div className="mx-auto max-w-6xl animate-fade-up px-4 py-10 sm:px-6">
+    <div className="mx-auto max-w-7xl animate-fade-up px-4 py-10 sm:px-6">
       <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
         <div>
           <button
@@ -192,7 +196,6 @@ function LoginPanel({ onSuccess }: { onSuccess: (user: AdminUser) => void }) {
   );
 }
 
-type AdminTab = 'publications' | 'announcements' | 'projects' | 'forms' | 'home' | 'about' | 'branding' | 'nav' | 'fonts' | 'users' | 'audit' | 'people' | 'structure' | 'terms' | 'committees' | 'sittings' | 'resolutions' | 'news' | 'social' | 'documents' | 'media' | 'reports' | 'events' | 'services' | 'galleries' | 'review' | 'hero' | 'translation' | 'backup';
 
 function AdminWorkspace({
   onSettingsChanged,
@@ -209,108 +212,158 @@ function AdminWorkspace({
 }) {
   const { t } = useLang();
   const permissions = currentUser?.permissions ?? [];
-  const [tab, setTab] = useState<AdminTab>('publications');
-  // Bumped when the already-active top tab is clicked again, remounting that
-  // tab's panel so it returns to its main list page (e.g. closes an edit form).
-  const [tabReset, setTabReset] = useState(0);
-
   const isSuperAdmin = currentUser?.roleKey === 'SUPER_ADMIN';
-  const tabs: { value: AdminTab; permission?: string; anyPermission?: string[]; superAdmin?: boolean }[] = [
-    { value: 'publications', permission: 'publications.manage' },
-    { value: 'announcements', permission: 'announcements.manage' },
-    { value: 'projects', permission: 'projects.manage' },
-    { value: 'forms', permission: 'forms.manage' },
-    { value: 'home', permission: 'pages.manage' },
-    { value: 'about', permission: 'pages.manage' },
-    { value: 'branding', permission: 'branding.manage' },
-    { value: 'hero', permission: 'branding.manage' },
-    { value: 'nav', permission: 'nav.manage' },
-    { value: 'fonts', permission: 'fonts.manage' },
-    { value: 'people', permission: 'people.manage' },
-    { value: 'structure', anyPermission: ['people.manage', 'content.publish'] },
-    { value: 'terms', permission: 'people.manage' },
-    { value: 'committees', permission: 'committees.manage' },
-    { value: 'sittings', permission: 'sittings.manage' },
-    { value: 'resolutions', permission: 'resolutions.manage' },
-    { value: 'news', permission: 'news.manage' },
-    { value: 'social', permission: 'branding.manage' },
-    { value: 'documents', permission: 'documents.manage' },
-    { value: 'media', permission: 'media.manage' },
-    { value: 'reports', permission: 'reports.manage' },
-    { value: 'events', permission: 'events.manage' },
-    { value: 'services', permission: 'services.manage' },
-    { value: 'galleries', permission: 'galleries.manage' },
-    { value: 'review', permission: 'content.publish' },
-    { value: 'users', permission: 'users.manage' },
-    { value: 'audit', permission: 'audit.view' },
-    { value: 'translation', superAdmin: true },
-    { value: 'backup', superAdmin: true },
-  ];
+  const [tab, setTab] = useState<AdminTab>('dashboard');
+  // Bumped when the already-active item is clicked again, remounting that panel
+  // so it returns to its main list page (e.g. closes an edit form).
+  const [tabReset, setTabReset] = useState(0);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  const visible = tabs.filter(
-    (item) =>
-      (!item.permission || permissions.includes(item.permission)) &&
-      (!item.anyPermission || item.anyPermission.some((permission) => permissions.includes(permission))) &&
-      (!item.superAdmin || isSuperAdmin)
-  );
-  const active: AdminTab = visible.some((item) => item.value === tab) ? tab : visible[0]?.value ?? 'publications';
+  const visibleGroups = ADMIN_NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => canSeeAdminItem(item, permissions, isSuperAdmin)),
+  })).filter((group) => group.items.length > 0);
+  const visibleTabs = visibleGroups.flatMap((group) => group.items);
+  const active: AdminTab = tab === 'dashboard' || visibleTabs.some((item) => item.value === tab) ? tab : 'dashboard';
 
   const chooseTab = (value: AdminTab) => {
     if (value === active) setTabReset((count) => count + 1);
     setTab(value);
+    setMobileNavOpen(false);
   };
+
+  const navigation = (
+    <>
+      <button
+        type="button"
+        onClick={() => chooseTab('dashboard')}
+        className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-start text-sm font-semibold transition-colors ${
+          active === 'dashboard'
+            ? 'bg-primary-700 text-white shadow-card'
+            : 'text-ink-700 hover:bg-primary-50 hover:text-primary-800'
+        }`}
+      >
+        <LayoutDashboard size={16} />
+        {t('admin.tab.dashboard')}
+      </button>
+      {visibleGroups.map((group) => (
+        <div key={group.id} className="mt-4">
+          <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-ink-400">{group.label}</p>
+          <div className="mt-1.5 space-y-0.5">
+            {group.items.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() => chooseTab(item.value)}
+                className={`block w-full rounded-xl px-3 py-2 text-start text-sm font-medium transition-colors ${
+                  active === item.value
+                    ? 'bg-primary-50 font-semibold text-primary-800'
+                    : 'text-ink-600 hover:bg-ink-50 hover:text-ink-900'
+                }`}
+              >
+                {t((`admin.tab.${item.value}`) as never)}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </>
+  );
 
   return (
     <PermissionsContext.Provider value={permissions}>
-    <div>
-      <div className="inline-flex flex-wrap gap-1 rounded-2xl bg-ink-100 p-1">
-        {visible.map((item) => (
-          <button
-            key={item.value}
-            onClick={() => chooseTab(item.value)}
-            className={`rounded-full px-4 py-2 text-sm font-medium transition-all ${
-              active === item.value ? 'bg-white text-primary-800 shadow-card' : 'text-ink-600 hover:text-ink-900'
-            }`}
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+        <aside className="hidden w-60 shrink-0 lg:block">
+          <nav
+            className="sticky top-5 max-h-[calc(100vh-2.5rem)] overflow-y-auto rounded-2xl border border-ink-100 bg-white p-3 shadow-card"
+            aria-label="CMS sections"
           >
-            {t((`admin.tab.${item.value}`) as never)}
-          </button>
-        ))}
+            {navigation}
+          </nav>
+        </aside>
+
+        <div className="min-w-0 flex-1">
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-ink-100 bg-white p-3 shadow-card lg:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl bg-ink-50 px-3 py-2 text-sm font-semibold text-ink-800"
+            >
+              <Menu size={16} /> Menu
+            </button>
+            <span className="truncate font-display text-sm font-bold text-ink-900">
+              {t((`admin.tab.${active}`) as never)}
+            </span>
+          </div>
+
+          <div key={`${active}-${tabReset}`}>
+            {active === 'dashboard' && <DashboardPanel currentUser={currentUser} onNavigate={chooseTab} />}
+            {active === 'publications' && <PublicationsManager />}
+            {active === 'announcements' && <AnnouncementsManager />}
+            {active === 'notices' && <AnnouncementsManager kind="notices" />}
+            {active === 'projects' && <ProjectsManager />}
+            {active === 'forms' && <FormsManager />}
+            {active === 'home' && <PagePanel page="home" onSaved={onPagesChanged} />}
+            {active === 'about' && <PagePanel page="about" onSaved={onPagesChanged} />}
+            {active === 'branding' && <BrandingPanel branding={branding} onSettingsChanged={onSettingsChanged} />}
+            {active === 'hero' && <HeroManager />}
+            {active === 'nav' && <MenuBuilder items={navItems} onSettingsChanged={onSettingsChanged} />}
+            {active === 'fonts' && <BrandFontsPanel onSettingsChanged={onSettingsChanged} />}
+            {active === 'people' && <PeopleManager />}
+            {active === 'structure' && <StructureManager />}
+            {active === 'terms' && <TermsManager />}
+            {active === 'committees' && <CommitteesManager />}
+            {active === 'sittings' && <SittingsManager />}
+            {active === 'resolutions' && <ResolutionsManager />}
+            {active === 'news' && <NewsManager />}
+            {active === 'social' && <SocialLinksManager onSettingsChanged={onSettingsChanged} />}
+            {active === 'documents' && <DocumentsManager />}
+            {active === 'media' && <MediaManager />}
+            {active === 'reports' && <ReportsManager />}
+            {active === 'events' && <EventsManager />}
+            {active === 'services' && <ServicesManager />}
+            {active === 'galleries' && <GalleriesManager />}
+            {active === 'review' && <ReviewManager />}
+            {active === 'users' && <UsersManager />}
+            {active === 'audit' && <AuditViewer />}
+            {active === 'translation' && isSuperAdmin && <TranslationPanel />}
+            {active === 'backup' && isSuperAdmin && <BackupPanel />}
+            {active === 'statistics' && <IslandStatsManager />}
+          </div>
+        </div>
       </div>
-      <div key={`${active}-${tabReset}`}>
-      {active === 'publications' && <PublicationsManager />}
-      {active === 'announcements' && <AnnouncementsManager />}
-      {active === 'projects' && <ProjectsManager />}
-      {active === 'forms' && <FormsManager />}
-      {active === 'home' && <PagePanel page="home" onSaved={onPagesChanged} />}
-      {active === 'about' && <PagePanel page="about" onSaved={onPagesChanged} />}
-      {active === 'branding' && <BrandingPanel branding={branding} onSettingsChanged={onSettingsChanged} />}
-      {active === 'hero' && <HeroManager />}
-      {active === 'nav' && <MenuBuilder items={navItems} onSettingsChanged={onSettingsChanged} />}
-      {active === 'fonts' && <BrandFontsPanel onSettingsChanged={onSettingsChanged} />}
-      {active === 'people' && <PeopleManager />}
-      {active === 'structure' && <StructureManager />}
-      {active === 'terms' && <TermsManager />}
-      {active === 'committees' && <CommitteesManager />}
-      {active === 'sittings' && <SittingsManager />}
-      {active === 'resolutions' && <ResolutionsManager />}
-      {active === 'news' && <NewsManager />}
-      {active === 'social' && <SocialLinksManager onSettingsChanged={onSettingsChanged} />}
-      {active === 'documents' && <DocumentsManager />}
-      {active === 'media' && <MediaManager />}
-      {active === 'reports' && <ReportsManager />}
-      {active === 'events' && <EventsManager />}
-      {active === 'services' && <ServicesManager />}
-      {active === 'galleries' && <GalleriesManager />}
-      {active === 'review' && <ReviewManager />}
-      {active === 'users' && <UsersManager />}
-      {active === 'audit' && <AuditViewer />}
-      {active === 'translation' && isSuperAdmin && <TranslationPanel />}
-      {active === 'backup' && isSuperAdmin && <BackupPanel />}
-      </div>
-    </div>
+
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
+          <button
+            type="button"
+            aria-label="Close menu"
+            onClick={() => setMobileNavOpen(false)}
+            className="absolute inset-0 bg-ink-950/40"
+          />
+          <nav
+            className="absolute inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col overflow-y-auto bg-white p-4 shadow-card"
+            aria-label="CMS sections"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <span className="font-display text-base font-bold text-ink-900">Content management</span>
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(false)}
+                className="rounded-lg p-1.5 text-ink-500 hover:bg-ink-50"
+                aria-label="Close menu"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            {navigation}
+          </nav>
+        </div>
+      )}
     </PermissionsContext.Provider>
   );
 }
+
 
 function UsersManager() {
   const { t } = useLang();
@@ -2850,24 +2903,26 @@ function PublicationsManager() {
   );
 }
 
-function AnnouncementsManager() {
+function AnnouncementsManager({ kind = 'announcements' }: { kind?: 'announcements' | 'notices' }) {
   const { t, pick } = useLang();
   const [items, setItems] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Announcement | 'new' | null>(null);
+  const noticesOnly = kind === 'notices';
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      setItems(await adminApi.announcements.list());
+      const list = await adminApi.announcements.list();
+      setItems(list.filter((ann) => isPublicNotice(ann.type) === noticesOnly));
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [noticesOnly]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -2877,20 +2932,33 @@ function AnnouncementsManager() {
   };
 
   if (editing) {
-    return <AnnouncementForm initial={editing === 'new' ? null : editing} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />;
+    return (
+      <AnnouncementForm
+        initial={editing === 'new' ? null : editing}
+        defaultType={noticesOnly ? 'notices' : 'general'}
+        onCancel={() => setEditing(null)}
+        onSaved={() => { setEditing(null); void load(); }}
+      />
+    );
   }
 
   return (
     <section className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink-500">{loading ? t('loading.default') : t('admin.announcements.count', { count: items.length })}</p>
+        <p className="text-sm text-ink-500">
+          {loading
+            ? t('loading.default')
+            : noticesOnly
+              ? t('admin.notices.count', { count: items.length })
+              : t('admin.announcements.count', { count: items.length })}
+        </p>
         <button onClick={() => setEditing('new')} className="inline-flex items-center gap-1.5 rounded-full bg-primary-700 px-4 py-2 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-800">
-          <Plus size={15} />{t('admin.announcements.add')}
+          <Plus size={15} />{noticesOnly ? t('admin.notices.add') : t('admin.announcements.add')}
         </button>
       </div>
       {error && <p className="mt-4 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700">{error}</p>}
       <div className="mt-4 overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-card">
-        {loading ? <div className="px-5 py-10 text-sm text-ink-500">{t('loading.default')}</div> : items.length === 0 ? <div className="px-5 py-10 text-sm text-ink-500">{t('admin.announcements.none')}</div> : (
+        {loading ? <div className="px-5 py-10 text-sm text-ink-500">{t('loading.default')}</div> : items.length === 0 ? <div className="px-5 py-10 text-sm text-ink-500">{noticesOnly ? t('admin.notices.none') : t('admin.announcements.none')}</div> : (
           <ul className="divide-y divide-ink-100">
             {items.map((ann) => (
               <li key={ann.id} className="flex flex-wrap items-start justify-between gap-4 px-5 py-4">

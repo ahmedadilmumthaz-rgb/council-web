@@ -1012,6 +1012,26 @@ model OrgUnit {
 //   position_assignments_one_current_per_position ON (position_id) WHERE is_current
 // so a position can never have two current holders.
 
+// Stat cards shown directly below the hero on the public Home page. Fully
+// editable in the CMS (Home tab): titles, values, descriptions, icon and order.
+model IslandStat {
+  id            String   @id @default(uuid()) @db.Uuid
+  labelEn       String   @map("label_en")
+  labelDv       String   @map("label_dv")
+  valueEn       String   @default("") @map("value_en")
+  valueDv       String   @default("") @map("value_dv")
+  descriptionEn String   @default("") @map("description_en")
+  descriptionDv String   @default("") @map("description_dv")
+  icon          String   @default("users")
+  sortOrder     Int      @default(0) @map("sort_order")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([isActive, sortOrder])
+  @@map("island_stats")
+}
+
 model OrganisationUnit {
   id            String    @id @default(uuid()) @db.Uuid
   code          String?   @unique

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { submissionRateLimit } from '../auth';
 import { prisma } from '../prisma';
-import { announcementDto, committeeDto, documentDto, eventDto, galleryDto, milestoneDto, newsArticleDto, pageHeroDto, pageTextsDto, personDto, projectDto, publicationDto, publicRegistrationFormDto, reportDto, resolutionDto, serviceDto, siteSettingsDto, sittingDto, termDto } from '../serialize';
+import { announcementDto, committeeDto, documentDto, eventDto, galleryDto, islandStatDto, milestoneDto, newsArticleDto, pageHeroDto, pageTextsDto, personDto, projectDto, publicationDto, publicRegistrationFormDto, reportDto, resolutionDto, serviceDto, siteSettingsDto, sittingDto, termDto } from '../serialize';
 import { publicStructurePayload } from '../organisation';
 import { buildHeadMetaForPath } from '../share';
 import { parseFormFields, validateSubmissionAnswers, isFormOpen } from '../forms';
@@ -27,6 +27,15 @@ publicRouter.get('/settings', async (_req, res) => {
     prisma.socialLink.findMany({ orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] }),
   ]);
   res.json(siteSettingsDto(row, nav, fonts, fontStyles, socialLinks));
+});
+
+// Island statistic cards shown below the Home hero.
+publicRouter.get('/home-stats', async (_req, res) => {
+  const rows = await prisma.islandStat.findMany({
+    where: { isActive: true },
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+  });
+  res.json(rows.map(islandStatDto));
 });
 
 publicRouter.get('/heroes', async (_req, res) => {

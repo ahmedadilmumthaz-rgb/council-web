@@ -4,6 +4,7 @@ const DEFAULT_NAV_ITEMS = [
   { key: 'home', href: '#/home', labelEn: 'Home', labelDv: 'މައި ޞަފްޙާ', sortOrder: 10 },
   { key: 'publications', href: '#/publications', labelEn: 'Publications', labelDv: 'ޕަބްލިކޭޝަން', sortOrder: 20 },
   { key: 'announcements', href: '#/announcements', labelEn: 'Announcements', labelDv: 'އިޢުލާންތައް', sortOrder: 30 },
+  { key: 'public-notices', href: '#/public-notices', labelEn: 'Public notices', labelDv: 'ޢާންމު ނޯޓިސް', sortOrder: 35 },
   { key: 'projects', href: '#/projects', labelEn: 'Project Progress', labelDv: 'މަޝްރޫޢުތަކުގެ ކުރިއެރުން', sortOrder: 40 },
   { key: 'council', href: '#/council', labelEn: 'Council', labelDv: 'ކައުންސިލް', sortOrder: 50 },
   { key: 'structure', href: '#/structure', labelEn: 'Organisation', labelDv: 'އޮނިގަނޑު', sortOrder: 55 },
