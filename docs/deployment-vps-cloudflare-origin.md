@@ -423,7 +423,16 @@ sudo -u gazette env \
 
 Remove `--dry-run` when the summary looks right. It publishes what it imports
 and records progress in `uploads/old-site-import.origin.nellaidhoo.gov.mv.json`,
-so a rerun only adds what is missing. The old site has no start dates for
+so a rerun only adds what is missing.
+
+The importer fills the legacy organisation-chart table. On a fresh server,
+after the import run the position-based structure migration once (it is
+idempotent; it does nothing if the new organisation module already has data):
+
+```bash
+cd /srv/gazette
+sudo -u gazette npm run db:migrate-organisation
+``` The old site has no start dates for
 members or dates for the gallery and documents — the earliest council sitting
 date is used instead; check those dates in the admin afterwards.
 

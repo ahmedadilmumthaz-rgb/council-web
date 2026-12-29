@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
-import { Field, SelectField, inputClass } from '../../components/admin/Fields';
+import { Field, SelectField, TranslatableInput, inputClass } from '../../components/admin/Fields';
 import { adminApi, errorMessage, fetchSettings } from '../../lib/api';
 import { useLang } from '../../lib/i18n';
 import { layoutNav } from '../../lib/nav';
@@ -206,8 +206,8 @@ export function MenuBuilder({
         <div className="rounded-2xl border border-ink-100 bg-white p-5 shadow-card">
           <h3 className="font-display text-base font-bold text-ink-900">{editing ? t('admin.menu.edit') : t('admin.menu.new')}</h3>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <Field label={t('admin.menu.field.labelEn')}><input dir="ltr" value={form.labelEn} onChange={(e) => set('labelEn', e.target.value)} className={inputClass} /></Field>
-            <Field label={t('admin.menu.field.labelDv')}><input dir="rtl" value={form.labelDv} onChange={(e) => set('labelDv', e.target.value)} className={inputClass} /></Field>
+            <Field label={t('admin.menu.field.labelEn')}><TranslatableInput language="en" value={form.labelEn} onChange={(v) => set('labelEn', v)} onTranslated={(v) => set('labelDv', v)} /></Field>
+            <Field label={t('admin.menu.field.labelDv')}><TranslatableInput language="dv" value={form.labelDv} onChange={(v) => set('labelDv', v)} onTranslated={(v) => set('labelEn', v)} /></Field>
             {!form.isGroup && (
               <Field label={t('admin.menu.field.href')} hint={t('admin.menu.field.hrefHint')}>
                 <input dir="ltr" value={form.href} onChange={(e) => set('href', e.target.value)} className={inputClass} placeholder="#/about" />

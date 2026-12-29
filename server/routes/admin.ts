@@ -78,12 +78,25 @@ import {
   requireAuth,
   requirePermission,
   requireSameOrigin,
+  requireSuperAdmin,
   sessionUser,
+  translationRateLimit,
   setSessionCookie,
   verifyPassword,
   type AuthedUser,
 } from '../auth';
 import { audit } from '../audit';
+import { organisationRouter } from './organisation';
+import { decryptSecret, encryptSecret } from '../secrets';
+import {
+  DEFAULT_TRANSLATION_MODELS,
+  MAX_TRANSLATION_CHARS,
+  TRANSLATION_LANGUAGES,
+  TRANSLATION_PROVIDERS,
+  TranslationError,
+  translateText,
+  type TranslationProvider,
+} from '../translate';
 import type { Prisma } from '../generated/prisma/client';
 import { PUBLISH_PERMISSION, WORKFLOW_TYPES, workflowChildGuard, workflowGuard, workflowRouter } from '../workflow';
 import {
@@ -301,6 +314,7 @@ for (const type of Object.keys(WORKFLOW_TYPES)) {
   adminRouter.use(`/${type}`, workflowGuard(type));
 }
 adminRouter.use('/workflow', workflowRouter);
+adminRouter.use('/organisation', organisationRouter);
 adminRouter.use(
   '/agenda-items',
   workflowChildGuard('sittings', 'sittingId', async (id) => (await prisma.sittingAgendaItem.findUnique({ where: { id } }))?.sittingId),
@@ -1254,6 +1268,12 @@ adminRouter.put('/people/:id', requirePermission('people.manage'), async (req, r
 
 adminRouter.delete('/people/:id', requirePermission('people.manage'), async (req, res) => {
   const id = uuidParam(req.params.id, 'Person id');
+  if (await prisma.positionAssignment.count({ where: { personId: id } })) {
+    throw new ApiError(
+      409,
+      'This person has organisation position history. End or remove their assignments first, or deactivate the person instead.'
+    );
+  }
   const removed = await prisma.person.delete({ where: { id } });
   await removeMediaFile(removed.photoFile);
   await audit(res.locals.user, 'person.delete', 'person', id);
@@ -2400,3 +2420,96 @@ adminRouter.delete('/services/:id', requirePermission('services.manage'), async 
 });
 
 
+
+// ---------- Translation (bring your own key) ----------
+
+function translationSettingsDto(row: { provider: string; apiKey: string; model: string | null } | null) {
+  const provider = row && (TRANSLATION_PROVIDERS as readonly string[]).includes(row.provider)
+    ? (row.provider as TranslationProvider)
+    : 'openai';
+  const key = decryptSecret(row?.apiKey);
+  return {
+    provider,
+    model: row?.model ?? '',
+    hasKey: Boolean(row?.apiKey),
+    keyHint: key ? key.slice(-4) : null,
+    keyUnreadable: Boolean(row?.apiKey) && !key,
+    defaultModels: DEFAULT_TRANSLATION_MODELS,
+  };
+}
+
+adminRouter.get('/translation', requireSuperAdmin, async (_req, res) => {
+  const row = await prisma.translationSetting.findUnique({ where: { id: 'default' } });
+  res.json(translationSettingsDto(row));
+});
+
+adminRouter.put('/translation', requireSuperAdmin, async (req, res) => {
+  const body = asObject(req.body);
+  const provider = oneOf(body, 'provider', TRANSLATION_PROVIDERS, 'Provider');
+  const model = optText(body.model, 'Model', 200);
+  const existing = await prisma.translationSetting.findUnique({ where: { id: 'default' } });
+
+  let apiKey = existing?.apiKey ?? '';
+  const clearKey = body.clearKey === true;
+  if (clearKey) {
+    apiKey = '';
+  } else if (body.apiKey !== undefined && body.apiKey !== null) {
+    if (typeof body.apiKey !== 'string') throw new ApiError(400, 'API key must be text.');
+    const key = body.apiKey.trim();
+    if (key.length > 0) {
+      if (key.length < 8) throw new ApiError(400, 'Enter a valid API key.');
+      if (key.length > 600) throw new ApiError(400, 'API key is too long.');
+      apiKey = encryptSecret(key);
+    }
+  }
+
+  const data = { provider, model, apiKey };
+  const row = await prisma.translationSetting.upsert({
+    where: { id: 'default' },
+    create: { id: 'default', ...data },
+    update: data,
+  });
+  await audit(res.locals.user, 'translation.update', 'translation', 'default', {
+    provider,
+    keyChanged: apiKey !== (existing?.apiKey ?? ''),
+  });
+  res.json(translationSettingsDto(row));
+});
+
+adminRouter.post('/translate', translationRateLimit, async (req, res) => {
+  const body = asObject(req.body);
+  if (typeof body.text !== 'string') throw new ApiError(400, 'Text to translate is required.');
+  const sourceText = body.text.trim();
+  if (!sourceText) throw new ApiError(400, 'There is no text to translate.');
+  if (sourceText.length > MAX_TRANSLATION_CHARS) {
+    throw new ApiError(400, `Text to translate must be ${MAX_TRANSLATION_CHARS} characters or fewer.`);
+  }
+  const from = oneOf(body, 'from', TRANSLATION_LANGUAGES, 'Source language');
+  const to = oneOf(body, 'to', TRANSLATION_LANGUAGES, 'Target language');
+  if (from === to) throw new ApiError(400, 'Source and target languages must be different.');
+
+  const row = await prisma.translationSetting.findUnique({ where: { id: 'default' } });
+  const apiKey = decryptSecret(row?.apiKey);
+  if (!row || !apiKey) {
+    throw new ApiError(
+      400,
+      row?.apiKey
+        ? 'The saved translation API key cannot be read. Ask a Super Administrator to enter it again under Admin -> Translation.'
+        : 'Translation is not configured. Ask a Super Administrator to add an API key under Admin -> Translation.'
+    );
+  }
+  const provider = (TRANSLATION_PROVIDERS as readonly string[]).includes(row.provider)
+    ? (row.provider as TranslationProvider)
+    : null;
+  if (!provider) {
+    throw new ApiError(400, 'The configured translation provider is not supported. Update it under Admin -> Translation.');
+  }
+
+  try {
+    const translated = await translateText(sourceText, from, to, { provider, apiKey, model: row.model });
+    res.json({ text: translated });
+  } catch (error) {
+    if (error instanceof TranslationError) throw new ApiError(502, error.message);
+    throw error;
+  }
+});

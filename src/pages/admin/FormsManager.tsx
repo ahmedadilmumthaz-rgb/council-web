@@ -3,7 +3,7 @@ import { Plus, Trash2, Edit2, FileText, CheckCircle2, Clock, Users, X, Download 
 import { adminApi, errorMessage } from '../../lib/api';
 import { useLang } from '../../lib/i18n';
 import type { FormSubmission, FormTemplate, FormTemplateInput, Publication, RegistrationForm, RegistrationFormInput } from '../../lib/types';
-import { Field, inputClass } from '../../components/admin/Fields';
+import { Field, TranslatableInput, inputClass } from '../../components/admin/Fields';
 import { FormBuilder, emptyField } from './FormBuilder';
 
 export function FormsManager() {
@@ -408,19 +408,19 @@ function FormEditorModal({
         <form onSubmit={submit} className="mt-6 space-y-5 overflow-y-auto flex-1 pr-1">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Title (English)">
-              <input dir="ltr" value={titleEn} onChange={(e) => setTitleEn(e.target.value)} className={inputClass} required />
+              <TranslatableInput language="en" value={titleEn} onChange={setTitleEn} onTranslated={setTitleDv} required />
             </Field>
             <Field label="Title (Dhivehi)">
-              <input dir="rtl" value={titleDv} onChange={(e) => setTitleDv(e.target.value)} className={inputClass} required />
+              <TranslatableInput language="dv" value={titleDv} onChange={setTitleDv} onTranslated={setTitleEn} required />
             </Field>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Description (English)">
-              <textarea dir="ltr" rows={2} value={descriptionEn} onChange={(e) => setDescriptionEn(e.target.value)} className={inputClass} />
+              <TranslatableInput language="en" multiline rows={2} value={descriptionEn} onChange={setDescriptionEn} onTranslated={setDescriptionDv} />
             </Field>
             <Field label="Description (Dhivehi)">
-              <textarea dir="rtl" rows={2} value={descriptionDv} onChange={(e) => setDescriptionDv(e.target.value)} className={inputClass} />
+              <TranslatableInput language="dv" multiline rows={2} value={descriptionDv} onChange={setDescriptionDv} onTranslated={setDescriptionEn} />
             </Field>
           </div>
 
@@ -545,10 +545,10 @@ function TemplateEditorModal({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={`${t('admin.forms.description')} (English)`}>
-              <textarea dir="ltr" rows={2} value={descriptionEn} onChange={(e) => setDescriptionEn(e.target.value)} className={inputClass} />
+              <TranslatableInput language="en" multiline rows={2} value={descriptionEn} onChange={setDescriptionEn} onTranslated={setDescriptionDv} />
             </Field>
             <Field label={`${t('admin.forms.description')} (Dhivehi)`}>
-              <textarea dir="rtl" rows={2} value={descriptionDv} onChange={(e) => setDescriptionDv(e.target.value)} className={inputClass} />
+              <TranslatableInput language="dv" multiline rows={2} value={descriptionDv} onChange={setDescriptionDv} onTranslated={setDescriptionEn} />
             </Field>
           </div>
 

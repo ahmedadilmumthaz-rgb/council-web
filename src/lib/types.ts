@@ -158,6 +158,26 @@ export interface SiteBranding {
   };
 }
 
+export type TranslationProvider = 'google' | 'openai' | 'anthropic' | 'openrouter' | 'gemini';
+
+export type TranslationLanguage = 'en' | 'dv';
+
+export interface TranslationSettings {
+  provider: TranslationProvider;
+  model: string;
+  hasKey: boolean;
+  keyHint: string | null;
+  keyUnreadable: boolean;
+  defaultModels: Record<TranslationProvider, string>;
+}
+
+export interface TranslationSettingsInput {
+  provider: TranslationProvider;
+  model: string;
+  apiKey?: string;
+  clearKey?: boolean;
+}
+
 export interface NavItem {
   id: string;
   key: string | null;
@@ -440,7 +460,209 @@ export interface OrgUnit {
   sortOrder: number;
 }
 
-export type OrgUnitInput = Omit<OrgUnit, 'id'>;
+export type LegacyOrgUnitInput = Omit<OrgUnit, 'id'>;
+
+// ---------- Position-based organisation structure (v2) ----------
+
+export type OrgUnitKind = 'secretariat' | 'department' | 'office' | 'committee' | 'other';
+export type OrgPositionCategory = 'leadership' | 'management' | 'officer' | 'support';
+export type OrgAssignmentType = 'permanent' | 'acting' | 'interim';
+export type OrganisationVersionStatus = 'draft' | 'submitted' | 'changes_requested' | 'published' | 'archived';
+
+export interface OrgChartHolder {
+  personId: string;
+  nameEn: string;
+  nameDv: string;
+  photoUrl: string | null;
+  assignmentType: string;
+  startDate: string;
+}
+
+export interface OrgChartUnit {
+  id: string;
+  code: string | null;
+  nameEn: string;
+  nameDv: string;
+  descriptionEn: string;
+  descriptionDv: string;
+  kind: string;
+  parentId: string | null;
+  sortOrder: number;
+}
+
+export interface OrgChartPosition {
+  id: string;
+  unitId: string;
+  code: string | null;
+  titleEn: string;
+  titleDv: string;
+  descriptionEn: string;
+  descriptionDv: string;
+  category: string;
+  isLeadership: boolean;
+  reportsToPositionId: string | null;
+  sortOrder: number;
+  vacant: boolean;
+  holder: OrgChartHolder | null;
+}
+
+export interface OrgChartStats {
+  units: number;
+  positions: number;
+  filled: number;
+  vacant: number;
+}
+
+export interface OrgChartData {
+  versionNumber: number;
+  versionId: string | null;
+  titleEn: string;
+  titleDv: string;
+  publishedAt: string | null;
+  approvedAt: string | null;
+  generatedAt: string | null;
+  fingerprint: string;
+  units: OrgChartUnit[];
+  positions: OrgChartPosition[];
+  stats: OrgChartStats;
+}
+
+export interface OrgPreviewSnapshot {
+  schema: number;
+  fingerprint: string;
+  generatedAt: string;
+  titleEn: string;
+  titleDv: string;
+  units: OrgChartUnit[];
+  positions: OrgChartPosition[];
+  stats: OrgChartStats;
+  isPreview?: boolean;
+}
+
+export interface OrgUnitRecord {
+  id: string;
+  code: string | null;
+  nameEn: string;
+  nameDv: string;
+  descriptionEn: string;
+  descriptionDv: string;
+  kind: OrgUnitKind;
+  parentId: string | null;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface OrgUnitInput {
+  code: string;
+  nameEn: string;
+  nameDv: string;
+  descriptionEn: string;
+  descriptionDv: string;
+  kind: OrgUnitKind;
+  parentId: string | null;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface OrgAssignment {
+  id: string;
+  positionId: string;
+  personId: string;
+  personNameEn: string;
+  personNameDv: string;
+  personPhotoUrl: string | null;
+  assignmentType: OrgAssignmentType;
+  startDate: string;
+  endDate: string | null;
+  isCurrent: boolean;
+  notes: string;
+  createdAt: string;
+}
+
+export interface OrgPositionRecord {
+  id: string;
+  unitId: string;
+  unitNameEn: string;
+  unitNameDv: string;
+  code: string | null;
+  titleEn: string;
+  titleDv: string;
+  descriptionEn: string;
+  descriptionDv: string;
+  category: OrgPositionCategory;
+  isLeadership: boolean;
+  reportsToPositionId: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  currentAssignment: OrgAssignment | null;
+  assignments: OrgAssignment[];
+}
+
+export interface OrgPositionInput {
+  unitId: string;
+  code: string;
+  titleEn: string;
+  titleDv: string;
+  descriptionEn: string;
+  descriptionDv: string;
+  category: OrgPositionCategory;
+  isLeadership: boolean;
+  reportsToPositionId: string | null;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface OrgWorkingData {
+  units: OrgUnitRecord[];
+  positions: OrgPositionRecord[];
+  stats: OrgChartStats;
+  hasUnpublishedChanges: boolean;
+}
+
+export interface OrgAssignmentInput {
+  personId: string;
+  assignmentType: OrgAssignmentType;
+  startDate: string;
+  notes: string;
+  replace?: boolean;
+}
+
+export interface OrgVersionSummary {
+  id: string;
+  versionNumber: number;
+  titleEn: string;
+  titleDv: string;
+  status: OrganisationVersionStatus;
+  changeSummary: string;
+  createdByName: string;
+  submittedAt: string | null;
+  submittedByName: string;
+  approvedAt: string | null;
+  approvedByName: string;
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  stats: OrgChartStats | null;
+  fingerprint: string | null;
+}
+
+export interface OrgVersionDetail extends OrgVersionSummary {
+  snapshot: OrgPreviewSnapshot;
+}
+
+export interface OrgReviewItem extends OrgVersionDetail {
+  submittedBy: string;
+  comment: string;
+}
+
+export interface OrgOverview {
+  stats: OrgChartStats;
+  peopleCount: number;
+  hasUnpublishedChanges: boolean;
+  publishedVersion: OrgVersionSummary | null;
+  openDraft: OrgVersionSummary | null;
+  pendingReview: OrgVersionSummary | null;
+}
 
 export interface Sitting {
   attachments: AnnouncementAttachment[];

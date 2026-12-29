@@ -1,5 +1,6 @@
 ﻿import { useEffect, useState } from 'react';
 import { PageHero } from '../../components/PageHero';
+import { TranslatableInput } from '../../components/admin/Fields';
 import { adminApi, fetchPages } from '../../lib/api';
 import { useLang } from '../../lib/i18n';
 import { pageCopy } from '../../lib/pageCopy';
@@ -226,13 +227,13 @@ export function HeroManager() {
             <>
               <fieldset className="grid gap-3 sm:grid-cols-2">
                 <legend className="mb-1 text-sm font-medium text-ink-700">{t('admin.hero.title')}</legend>
-                <input dir="ltr" aria-label={`${t('admin.hero.title')} EN`} placeholder="EN" value={draft.titleEn} onChange={(e) => set('titleEn', e.target.value)} className={inputClass} />
-                <input dir="rtl" aria-label={`${t('admin.hero.title')} DV`} placeholder="DV" value={draft.titleDv} onChange={(e) => set('titleDv', e.target.value)} className={inputClass} />
+                <TranslatableInput language="en" ariaLabel={`${t('admin.hero.title')} EN`} placeholder="EN" value={draft.titleEn} onChange={(v) => set('titleEn', v)} onTranslated={(v) => set('titleDv', v)} />
+                <TranslatableInput language="dv" ariaLabel={`${t('admin.hero.title')} DV`} placeholder="DV" value={draft.titleDv} onChange={(v) => set('titleDv', v)} onTranslated={(v) => set('titleEn', v)} />
               </fieldset>
               <fieldset className="grid gap-3 sm:grid-cols-2">
                 <legend className="mb-1 text-sm font-medium text-ink-700">{t('admin.hero.description')}</legend>
-                <textarea dir="ltr" rows={2} aria-label={`${t('admin.hero.description')} EN`} placeholder="EN" value={draft.descriptionEn} onChange={(e) => set('descriptionEn', e.target.value)} className={inputClass} />
-                <textarea dir="rtl" rows={2} aria-label={`${t('admin.hero.description')} DV`} placeholder="DV" value={draft.descriptionDv} onChange={(e) => set('descriptionDv', e.target.value)} className={inputClass} />
+                <TranslatableInput language="en" multiline rows={2} ariaLabel={`${t('admin.hero.description')} EN`} placeholder="EN" value={draft.descriptionEn} onChange={(v) => set('descriptionEn', v)} onTranslated={(v) => set('descriptionDv', v)} />
+                <TranslatableInput language="dv" multiline rows={2} ariaLabel={`${t('admin.hero.description')} DV`} placeholder="DV" value={draft.descriptionDv} onChange={(v) => set('descriptionDv', v)} onTranslated={(v) => set('descriptionEn', v)} />
               </fieldset>
             </>
           )}

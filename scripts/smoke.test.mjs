@@ -98,7 +98,17 @@ after(async () => {
     server.kill();
     await closed;
   }
-  await sql(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
+  // The app connects with an unprivileged role, so DROP ... WITH (FORCE) is not
+  // allowed. Retry until the killed server's connections have closed.
+  for (let attempt = 0; attempt < 15; attempt += 1) {
+    try {
+      await sql(`DROP DATABASE IF EXISTS ${database}`);
+      return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+  }
+  await sql(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`).catch(() => {});
 });
 
 test('public endpoints respond on a fresh install', async () => {
@@ -182,6 +192,217 @@ test('site branding saves colours and a share image for link previews', async ()
   assert.equal((await fetch(`http://127.0.0.1:${PORT}${pub.shareImage.url}`)).status, 200);
   assert.equal((await admin('/admin/share-image', 'DELETE')).status, 200);
   assert.equal((await visitor('/settings')).body.branding.shareImage, null);
+});
+
+test('translation settings are super-admin only and hide the API key', async () => {
+  assert.equal((await staff.secretary('/admin/translation')).status, 403);
+  const initial = await admin('/admin/translation');
+  assert.equal(initial.status, 200);
+  assert.equal(initial.body.hasKey, false);
+  assert.equal((await admin('/admin/translate', 'POST', { text: 'hello', from: 'dv', to: 'en' })).status, 400);
+  assert.equal((await admin('/admin/translate', 'POST', { text: 'hello', from: 'en', to: 'en' })).status, 400);
+
+  const saved = await admin('/admin/translation', 'PUT', {
+    provider: 'openai',
+    apiKey: 'sk-smoke-test-123456',
+    model: 'gpt-4o-mini',
+  });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.hasKey, true);
+  assert.equal(saved.body.keyHint, '3456');
+  assert.ok(!JSON.stringify(saved.body).includes('sk-smoke-test'));
+
+  // Saving other fields without a key keeps the stored key.
+  const updated = await admin('/admin/translation', 'PUT', { provider: 'google', model: '' });
+  assert.equal(updated.body.hasKey, true);
+  assert.equal(updated.body.provider, 'google');
+  assert.equal((await staff.secretary('/admin/translation', 'PUT', { provider: 'google', clearKey: true })).status, 403);
+
+  const cleared = await admin('/admin/translation', 'PUT', { provider: 'google', clearKey: true });
+  assert.equal(cleared.body.hasKey, false);
+});
+
+test('organisation structure: positions, vacancies, assignments and conflicts', async () => {
+  const unitPayload = {
+    code: 'test-council', nameEn: 'Test Council', nameDv: 'Test Council DV',
+    descriptionEn: '', descriptionDv: '', kind: 'office', parentId: null, sortOrder: 0, isActive: true,
+  };
+  assert.equal((await staff.secretary('/admin/organisation/units', 'POST', unitPayload)).status, 403);
+  const unit = await admin('/admin/organisation/units', 'POST', unitPayload);
+  assert.equal(unit.status, 201);
+  const unitId = unit.body.id;
+
+  const position = (over) => ({
+    unitId, code: '', titleEn: 'Position', titleDv: 'Position DV', descriptionEn: '', descriptionDv: '',
+    category: 'officer', isLeadership: false, reportsToPositionId: null, sortOrder: 0, isActive: true, ...over,
+  });
+  const president = await admin('/admin/organisation/positions', 'POST', position({ titleEn: 'President', category: 'leadership', isLeadership: true, sortOrder: 0 }));
+  assert.equal(president.status, 201);
+  const secretary = await admin('/admin/organisation/positions', 'POST', position({ titleEn: 'Secretary', category: 'management', reportsToPositionId: president.body.id, sortOrder: 1 }));
+  assert.equal(secretary.status, 201);
+  const assistant = await admin('/admin/organisation/positions', 'POST', position({ titleEn: 'Assistant', reportsToPositionId: secretary.body.id, sortOrder: 2 }));
+  assert.equal(assistant.status, 201);
+
+  // Reporting loops are rejected.
+  assert.equal((await admin(`/admin/organisation/positions/${president.body.id}`, 'PUT', position({ titleEn: 'President', category: 'leadership', isLeadership: true, reportsToPositionId: assistant.body.id }))).status, 400);
+  assert.equal((await admin(`/admin/organisation/positions/${president.body.id}`, 'PUT', position({ titleEn: 'President', category: 'leadership', isLeadership: true, reportsToPositionId: president.body.id }))).status, 400);
+
+  const createPerson = async (name) => {
+    const res = await admin('/admin/people', 'POST', {
+      nameEn: name, nameDv: name, titleEn: '', titleDv: '', biographyEn: '', biographyDv: '',
+      email: 'person@example.com', phone: '9000000', isActive: true,
+    });
+    assert.equal(res.status, 201);
+    return res.body.id;
+  };
+  const alice = await createPerson('Org Alice');
+  const bob = await createPerson('Org Bob');
+
+  const assign = (positionId, body) =>
+    admin(`/admin/organisation/positions/${positionId}/assignments`, 'POST', {
+      assignmentType: 'permanent', startDate: '2026-01-01', notes: 'internal note', ...body,
+    });
+
+  const first = await assign(president.body.id, { personId: alice });
+  assert.equal(first.status, 201);
+  assert.equal(first.body.currentAssignment.personId, alice);
+
+  // A position can have only one current holder unless the holder is replaced.
+  assert.equal((await assign(president.body.id, { personId: bob })).status, 409);
+  const replaced = await assign(president.body.id, { personId: bob, replace: true, startDate: '2026-02-01' });
+  assert.equal(replaced.status, 201);
+  assert.equal(replaced.body.currentAssignment.personId, bob);
+  assert.equal(replaced.body.assignments.length, 2);
+  const previous = replaced.body.assignments.find((assignment) => assignment.personId === alice);
+  assert.equal(previous.isCurrent, false);
+  assert.equal(previous.endDate, '2026-02-01');
+
+  // Ending the assignment keeps the history and makes the position vacant.
+  const ended = await admin(`/admin/organisation/assignments/${replaced.body.currentAssignment.id}/end`, 'POST', { endDate: '2026-03-01' });
+  assert.equal(ended.status, 200);
+  assert.equal(ended.body.currentAssignment, null);
+  assert.equal(ended.body.assignments.length, 2);
+
+  assert.equal((await admin(`/admin/organisation/assignments/${previous.id}`, 'DELETE')).status, 409);
+  assert.equal((await admin(`/admin/organisation/positions/${president.body.id}`, 'DELETE')).status, 409);
+  assert.equal((await admin(`/admin/people/${alice}`, 'DELETE')).status, 409);
+
+  const filled = await assign(secretary.body.id, { personId: bob });
+  assert.equal(filled.status, 201);
+});
+
+test('organisation versions: draft, review, publish, immutability and public snapshot', async () => {
+  const working = await admin('/admin/organisation');
+  assert.equal(working.status, 200);
+  assert.equal(working.body.units.length, 1);
+  assert.equal(working.body.positions.length, 3);
+  const unitId = working.body.units[0].id;
+
+  const before = (await visitor('/structure')).body;
+  assert.equal(before.versionNumber, 0);
+  assert.deepEqual(before.positions, []);
+
+  assert.equal((await staff.council('/admin/organisation')).status, 200);
+  assert.equal((await staff.council('/admin/organisation/positions', 'POST', { unitId, titleEn: 'X', titleDv: 'X' })).status, 403);
+
+  const draft = await admin('/admin/organisation/versions/draft', 'POST', {
+    changeSummary: 'First published structure', titleEn: 'Organisation structure', titleDv: '',
+  });
+  assert.equal(draft.status, 201);
+  assert.equal(draft.body.status, 'draft');
+  assert.equal(draft.body.snapshot.positions.length, 3);
+  const president = draft.body.snapshot.positions.find((position) => position.titleEn === 'President');
+  const secretary = draft.body.snapshot.positions.find((position) => position.titleEn === 'Secretary');
+  assert.equal(president.vacant, true);
+  assert.equal(president.holder, null);
+  assert.equal(secretary.vacant, false);
+  assert.equal(secretary.holder.nameEn, 'Org Bob');
+  assert.ok(!JSON.stringify(draft.body.snapshot).includes('person@example.com'));
+  assert.ok(!JSON.stringify(draft.body.snapshot).includes('internal note'));
+
+  // A draft is never public.
+  assert.equal((await visitor('/structure')).body.versionNumber, 0);
+
+  assert.equal((await staff.secretary(`/admin/organisation/versions/${draft.body.id}/submit`, 'POST', {})).status, 403);
+  const submitted = await admin(`/admin/organisation/versions/${draft.body.id}/submit`, 'POST', {});
+  assert.equal(submitted.status, 200);
+  assert.equal(submitted.body.status, 'submitted');
+  assert.equal((await staff.council(`/admin/organisation/versions/${draft.body.id}/submit`, 'POST', {})).status, 403);
+  assert.equal((await staff.secretary(`/admin/organisation/versions/${draft.body.id}/approve`, 'POST', {})).status, 403);
+
+  const queue = await staff.council('/admin/organisation/review-queue');
+  assert.equal(queue.status, 200);
+  assert.ok(queue.body.some((version) => version.id === draft.body.id));
+
+  const approved = await staff.council(`/admin/organisation/versions/${draft.body.id}/approve`, 'POST', {});
+  assert.equal(approved.status, 200);
+  assert.equal(approved.body.status, 'published');
+  assert.ok(approved.body.publishedAt);
+
+  const published = (await visitor('/structure')).body;
+  assert.equal(published.versionNumber, 1);
+  assert.equal(published.positions.length, 3);
+  assert.equal(published.stats.filled, 1);
+  assert.equal(published.stats.vacant, 2);
+  const pubPresident = published.positions.find((position) => position.titleEn === 'President');
+  const pubSecretary = published.positions.find((position) => position.titleEn === 'Secretary');
+  assert.equal(pubPresident.vacant, true);
+  assert.equal(pubPresident.holder, null);
+  assert.equal(pubSecretary.holder.nameEn, 'Org Bob');
+  assert.equal(pubSecretary.reportsToPositionId, pubPresident.id);
+  assert.ok(!JSON.stringify(published).includes('person@example.com'));
+  assert.ok(!JSON.stringify(published).includes('internal note'));
+
+  // Published versions are immutable: no delete, no resubmit, no second approval.
+  assert.equal((await admin(`/admin/organisation/versions/${draft.body.id}`, 'DELETE')).status, 409);
+  assert.equal((await admin(`/admin/organisation/versions/${draft.body.id}/submit`, 'POST', {})).status, 409);
+  assert.equal((await staff.council(`/admin/organisation/versions/${draft.body.id}/approve`, 'POST', {})).status, 409);
+
+  // Editing working records does not change the public chart.
+  const edited = await admin(`/admin/organisation/positions/${pubPresident.id}`, 'PUT', {
+    unitId, code: '', titleEn: 'President (working edit)', titleDv: 'X', descriptionEn: '', descriptionDv: '',
+    category: 'leadership', isLeadership: true, reportsToPositionId: null, sortOrder: 0, isActive: true,
+  });
+  assert.equal(edited.status, 200);
+  assert.equal((await visitor('/structure')).body.positions.find((position) => position.id === pubPresident.id).titleEn, 'President');
+  const overview = await admin('/admin/organisation/overview');
+  assert.equal(overview.body.hasUnpublishedChanges, true);
+  assert.equal(overview.body.publishedVersion.versionNumber, 1);
+
+  // Second version: request changes, refresh, resubmit and publish.
+  const draft2 = await admin('/admin/organisation/versions/draft', 'POST', { changeSummary: 'Rename President' });
+  assert.equal(draft2.body.versionNumber, 2);
+  await admin(`/admin/organisation/versions/${draft2.body.id}/submit`, 'POST', {});
+  assert.equal((await staff.council(`/admin/organisation/versions/${draft2.body.id}/request-changes`, 'POST', { comment: '' })).status, 400);
+  const changes = await staff.council(`/admin/organisation/versions/${draft2.body.id}/request-changes`, 'POST', { comment: 'Please check the title.' });
+  assert.equal(changes.status, 200);
+  assert.equal(changes.body.status, 'changes_requested');
+  assert.equal((await staff.council(`/admin/organisation/versions/${draft2.body.id}/approve`, 'POST', {})).status, 409);
+
+  const refreshed = await admin('/admin/organisation/versions/draft', 'POST', {});
+  assert.equal(refreshed.body.id, draft2.body.id);
+  const resubmitted = await admin(`/admin/organisation/versions/${draft2.body.id}/submit`, 'POST', {});
+  assert.equal(resubmitted.body.status, 'submitted');
+  const approved2 = await staff.council(`/admin/organisation/versions/${draft2.body.id}/approve`, 'POST', {});
+  assert.equal(approved2.status, 200);
+  assert.equal(approved2.body.versionNumber, 2);
+
+  const pub2 = (await visitor('/structure')).body;
+  assert.equal(pub2.versionNumber, 2);
+  assert.ok(pub2.positions.some((position) => position.titleEn === 'President (working edit)'));
+
+  // The previous published version is archived and its snapshot stays unchanged.
+  const versions = (await admin('/admin/organisation/versions')).body;
+  const v1 = versions.find((version) => version.versionNumber === 1);
+  assert.equal(v1.status, 'archived');
+  const v1Detail = (await admin(`/admin/organisation/versions/${v1.id}`)).body;
+  assert.equal(v1Detail.snapshot.positions.find((position) => position.titleEn === 'President').titleEn, 'President');
+
+  // Drafts can be discarded; archived versions cannot.
+  const draft3 = await admin('/admin/organisation/versions/draft', 'POST', { changeSummary: 'Temporary' });
+  assert.equal(draft3.status, 201);
+  assert.equal((await admin(`/admin/organisation/versions/${draft3.body.id}`, 'DELETE')).status, 204);
+  assert.equal((await admin(`/admin/organisation/versions/${v1.id}`, 'DELETE')).status, 409);
 });
 
 test('each body is approved by its own approver, and staff notes stay private', async () => {

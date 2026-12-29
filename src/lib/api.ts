@@ -11,6 +11,18 @@ import type {
   Committee,
   OrgUnit,
   OrgUnitInput,
+  LegacyOrgUnitInput,
+  OrgAssignmentInput,
+  OrgChartData,
+  OrgOverview,
+  OrgPositionInput,
+  OrgPositionRecord,
+  OrgPreviewSnapshot,
+  OrgReviewItem,
+  OrgUnitRecord,
+  OrgVersionDetail,
+  OrgVersionSummary,
+  OrgWorkingData,
   CommitteeInput,
   CommitteeMemberInput,
   Document,
@@ -72,6 +84,9 @@ import type {
   SocialLinkInput,
   Term,
   TermInput,
+  TranslationLanguage,
+  TranslationSettings,
+  TranslationSettingsInput,
   UserInput,
 } from './types';
 
@@ -207,8 +222,8 @@ export async function fetchPeople(): Promise<Person[]> {
   return request<Person[]>('/api/people');
 }
 
-export async function fetchStructure(): Promise<OrgUnit[]> {
-  return request<OrgUnit[]>('/api/structure');
+export async function fetchStructure(): Promise<OrgChartData> {
+  return request<OrgChartData>('/api/structure');
 }
 
 export async function fetchCommittees(): Promise<Committee[]> {
@@ -336,10 +351,58 @@ export const adminApi = {
     remove: (id: string) => request<void>(`/api/admin/terms/${id}`, { method: 'DELETE' }),
   },
 
+  organisation: {
+    working: () => request<OrgWorkingData>('/api/admin/organisation'),
+    overview: () => request<OrgOverview>('/api/admin/organisation/overview'),
+    preview: () => request<OrgPreviewSnapshot>('/api/admin/organisation/preview'),
+    createUnit: (input: OrgUnitInput) =>
+      request<OrgUnitRecord>('/api/admin/organisation/units', { method: 'POST', body: JSON.stringify(input) }),
+    updateUnit: (id: string, input: OrgUnitInput) =>
+      request<OrgUnitRecord>(`/api/admin/organisation/units/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+    removeUnit: (id: string) => request<void>(`/api/admin/organisation/units/${id}`, { method: 'DELETE' }),
+    createPosition: (input: OrgPositionInput) =>
+      request<OrgPositionRecord>('/api/admin/organisation/positions', { method: 'POST', body: JSON.stringify(input) }),
+    updatePosition: (id: string, input: OrgPositionInput) =>
+      request<OrgPositionRecord>(`/api/admin/organisation/positions/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+    removePosition: (id: string) => request<void>(`/api/admin/organisation/positions/${id}`, { method: 'DELETE' }),
+    assign: (positionId: string, input: OrgAssignmentInput) =>
+      request<OrgPositionRecord>(`/api/admin/organisation/positions/${positionId}/assignments`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    endAssignment: (id: string, input: { endDate?: string } = {}) =>
+      request<OrgPositionRecord>(`/api/admin/organisation/assignments/${id}/end`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    removeAssignment: (id: string) =>
+      request<void>(`/api/admin/organisation/assignments/${id}`, { method: 'DELETE' }),
+    versions: () => request<OrgVersionSummary[]>('/api/admin/organisation/versions'),
+    version: (id: string) => request<OrgVersionDetail>(`/api/admin/organisation/versions/${id}`),
+    saveDraft: (input: { changeSummary?: string; titleEn?: string; titleDv?: string }) =>
+      request<OrgVersionDetail>('/api/admin/organisation/versions/draft', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    submitVersion: (id: string) =>
+      request<OrgVersionDetail>(`/api/admin/organisation/versions/${id}/submit`, { method: 'POST', body: '{}' }),
+    withdrawVersion: (id: string) =>
+      request<OrgVersionDetail>(`/api/admin/organisation/versions/${id}/withdraw`, { method: 'POST', body: '{}' }),
+    approveVersion: (id: string) =>
+      request<OrgVersionDetail>(`/api/admin/organisation/versions/${id}/approve`, { method: 'POST', body: '{}' }),
+    requestChanges: (id: string, comment: string) =>
+      request<OrgVersionDetail>(`/api/admin/organisation/versions/${id}/request-changes`, {
+        method: 'POST',
+        body: JSON.stringify({ comment }),
+      }),
+    discardVersion: (id: string) => request<void>(`/api/admin/organisation/versions/${id}`, { method: 'DELETE' }),
+    reviewQueue: () => request<OrgReviewItem[]>('/api/admin/organisation/review-queue'),
+  },
+
   structure: {
     list: () => request<OrgUnit[]>('/api/admin/structure'),
-    create: (input: OrgUnitInput) => request<OrgUnit>('/api/admin/structure', { method: 'POST', body: JSON.stringify(input) }),
-    update: (id: string, input: OrgUnitInput) => request<OrgUnit>(`/api/admin/structure/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+    create: (input: LegacyOrgUnitInput) => request<OrgUnit>('/api/admin/structure', { method: 'POST', body: JSON.stringify(input) }),
+    update: (id: string, input: LegacyOrgUnitInput) => request<OrgUnit>(`/api/admin/structure/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
     remove: (id: string) => request<void>(`/api/admin/structure/${id}`, { method: 'DELETE' }),
   },
 
@@ -601,6 +664,20 @@ export const adminApi = {
       return request<SiteSettings>('/api/admin/share-image', { method: 'POST', body });
     },
     removeShareImage: () => request<SiteSettings>('/api/admin/share-image', { method: 'DELETE' }),
+  },
+
+  translation: {
+    get: () => request<TranslationSettings>('/api/admin/translation'),
+    save: (input: TranslationSettingsInput) =>
+      request<TranslationSettings>('/api/admin/translation', {
+        method: 'PUT',
+        body: JSON.stringify(input),
+      }),
+    translate: (input: { text: string; from: TranslationLanguage; to: TranslationLanguage }) =>
+      request<{ text: string }>('/api/admin/translate', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
   },
 
   nav: {

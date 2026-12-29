@@ -4,7 +4,7 @@ import { adminApi, errorMessage } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { useLang } from '../../lib/i18n';
 import type { ProjectUpdate } from '../../lib/types';
-import { Field, inputClass } from '../../components/admin/Fields';
+import { Field, TranslatableInput, inputClass } from '../../components/admin/Fields';
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -95,10 +95,10 @@ export function ProgressUpdatesEditor({ projectId }: { projectId: string }) {
             </Field>
           </div>
           <Field label={t('admin.progress.field.noteEn')}>
-            <input value={form.noteEn} onChange={(e) => setForm((c) => ({ ...c, noteEn: e.target.value }))} className={inputClass} />
+            <TranslatableInput language="en" value={form.noteEn} onChange={(v) => setForm((c) => ({ ...c, noteEn: v }))} onTranslated={(v) => setForm((c) => ({ ...c, noteDv: v }))} />
           </Field>
           <Field label={t('admin.progress.field.noteDv')}>
-            <input dir="rtl" value={form.noteDv} onChange={(e) => setForm((c) => ({ ...c, noteDv: e.target.value }))} className={inputClass} />
+            <TranslatableInput language="dv" value={form.noteDv} onChange={(v) => setForm((c) => ({ ...c, noteDv: v }))} onTranslated={(v) => setForm((c) => ({ ...c, noteEn: v }))} />
           </Field>
           <div className="flex flex-wrap gap-2">
             <button

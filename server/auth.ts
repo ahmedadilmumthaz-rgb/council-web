@@ -150,6 +150,16 @@ export function requirePermission(permission: string) {
   };
 }
 
+/** Restricts a route to users whose role is Super Administrator. */
+export function requireSuperAdmin(_req: Request, res: Response, next: NextFunction): void {
+  const user = res.locals.user as AuthedUser | undefined;
+  if (!user || user.roleKey !== 'SUPER_ADMIN') {
+    res.status(403).json({ error: 'Only a Super Administrator can manage translation settings.' });
+    return;
+  }
+  next();
+}
+
 // Same-origin guard for state-changing requests. Cookies are SameSite=Lax, and
 // requiring a matching Origin header on mutations blocks cross-site form posts.
 export function requireSameOrigin(req: Request, res: Response, next: NextFunction): void {
@@ -217,3 +227,4 @@ function rateLimit(max: number, message: string) {
 
 export const loginRateLimit = rateLimit(LOGIN_MAX_ATTEMPTS, 'Too many sign-in attempts. Try again later.');
 export const submissionRateLimit = rateLimit(20, 'Too many submissions. Try again later.');
+export const translationRateLimit = rateLimit(120, 'Too many translation requests. Try again later.');

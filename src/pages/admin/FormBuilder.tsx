@@ -1,7 +1,7 @@
 import { Plus, Trash2, ArrowUp, ArrowDown } from 'lucide-react';
 import { useLang } from '../../lib/i18n';
 import type { FormFieldDef, FormFieldType } from '../../lib/types';
-import { Field, inputClass } from '../../components/admin/Fields';
+import { Field, TranslatableInput, inputClass } from '../../components/admin/Fields';
 
 const TYPES: FormFieldType[] = ['text', 'textarea', 'email', 'phone', 'number', 'date', 'select', 'checkbox'];
 
@@ -63,26 +63,40 @@ export function FormBuilder({ value, onChange }: { value: FormFieldDef[]; onChan
               {t('admin.forms.required')}
             </label>
             <Field label={`${t('admin.forms.label')} (${t('admin.lang.en')})`}>
-              <input dir="ltr" value={field.labelEn} onChange={(e) => update(index, { labelEn: e.target.value })} className={inputClass} />
+              <TranslatableInput language="en" value={field.labelEn} onChange={(v) => update(index, { labelEn: v })} onTranslated={(v) => update(index, { labelDv: v })} />
             </Field>
             <Field label={`${t('admin.forms.label')} (${t('admin.lang.dv')})`}>
-              <input dir="rtl" value={field.labelDv} onChange={(e) => update(index, { labelDv: e.target.value })} className={inputClass} />
+              <TranslatableInput language="dv" value={field.labelDv} onChange={(v) => update(index, { labelDv: v })} onTranslated={(v) => update(index, { labelEn: v })} />
             </Field>
             <Field label={`${t('admin.forms.placeholder')} (${t('admin.lang.en')})`}>
-              <input dir="ltr" value={field.placeholderEn} onChange={(e) => update(index, { placeholderEn: e.target.value })} className={inputClass} />
+              <TranslatableInput language="en" value={field.placeholderEn} onChange={(v) => update(index, { placeholderEn: v })} onTranslated={(v) => update(index, { placeholderDv: v })} />
             </Field>
             <Field label={`${t('admin.forms.placeholder')} (${t('admin.lang.dv')})`}>
-              <input dir="rtl" value={field.placeholderDv} onChange={(e) => update(index, { placeholderDv: e.target.value })} className={inputClass} />
+              <TranslatableInput language="dv" value={field.placeholderDv} onChange={(v) => update(index, { placeholderDv: v })} onTranslated={(v) => update(index, { placeholderEn: v })} />
             </Field>
           </div>
 
           {field.type === 'select' && (
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Field label={t('admin.forms.optionsEn')} hint={t('admin.forms.optionsHint')}>
-                <textarea dir="ltr" rows={3} value={field.optionsEn.join('\n')} onChange={(e) => update(index, { optionsEn: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean) })} className={inputClass} />
+                <TranslatableInput
+                  language="en"
+                  multiline
+                  rows={3}
+                  value={field.optionsEn.join('\n')}
+                  onChange={(v) => update(index, { optionsEn: v.split('\n').map((s) => s.trim()).filter(Boolean) })}
+                  onTranslated={(v) => update(index, { optionsDv: v.split('\n').map((s) => s.trim()).filter(Boolean) })}
+                />
               </Field>
               <Field label={t('admin.forms.optionsDv')} hint={t('admin.forms.optionsHint')}>
-                <textarea dir="rtl" rows={3} value={field.optionsDv.join('\n')} onChange={(e) => update(index, { optionsDv: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean) })} className={inputClass} />
+                <TranslatableInput
+                  language="dv"
+                  multiline
+                  rows={3}
+                  value={field.optionsDv.join('\n')}
+                  onChange={(v) => update(index, { optionsDv: v.split('\n').map((s) => s.trim()).filter(Boolean) })}
+                  onTranslated={(v) => update(index, { optionsEn: v.split('\n').map((s) => s.trim()).filter(Boolean) })}
+                />
               </Field>
             </div>
           )}

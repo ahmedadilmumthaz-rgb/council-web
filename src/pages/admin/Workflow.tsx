@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { adminApi } from '../../lib/api';
 import { useLang } from '../../lib/i18n';
-import type { WorkflowHistoryEntry, WorkflowQueueItem, WorkflowStatus, WorkflowType } from '../../lib/types';
+import { OrganisationChart } from '../../components/OrganisationChart';
+import type { OrgReviewItem, WorkflowHistoryEntry, WorkflowQueueItem, WorkflowStatus, WorkflowType } from '../../lib/types';
 
 export const PermissionsContext = createContext<string[]>([]);
 
@@ -149,6 +150,7 @@ function ContentPreview({ content }: { content: Record<string, unknown> }) {
 export function ReviewManager() {
   const { t, pick } = useLang();
   const [items, setItems] = useState<WorkflowQueueItem[]>([]);
+  const [orgItems, setOrgItems] = useState<OrgReviewItem[]>([]);
   const [comments, setComments] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -158,9 +160,13 @@ export function ReviewManager() {
       setItems(await adminApi.workflow.queue());
     } catch (err) {
       setError(message(err));
-    } finally {
-      setLoading(false);
     }
+    try {
+      setOrgItems(await adminApi.organisation.reviewQueue());
+    } catch {
+      setOrgItems([]);
+    }
+    setLoading(false);
   }, []);
 
   useEffect(() => { void load(); }, [load]);
@@ -175,10 +181,62 @@ export function ReviewManager() {
     await load();
   };
 
+  const actOrg = async (item: OrgReviewItem, action: 'approve' | 'request-changes') => {
+    setError(null);
+    try {
+      if (action === 'approve') await adminApi.organisation.approveVersion(item.id);
+      else await adminApi.organisation.requestChanges(item.id, comments[item.id] ?? '');
+    } catch (err) {
+      setError(message(err));
+    }
+    await load();
+  };
+
   return (
     <section className="mt-6 space-y-4">
       {error && <p className="rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700">{error}</p>}
-      {(loading || items.length === 0) && (
+      {!loading && (items.length > 0 || orgItems.length > 0) && (
+        <h2 className="font-display text-base font-bold text-ink-900">Waiting for review</h2>
+      )}
+      {orgItems.map((item) => (
+        <article key={item.id} className="rounded-2xl border border-primary-200 bg-white p-5 shadow-card">
+          <p className="font-medium text-ink-900">
+            Version {item.versionNumber} · {pick(item.titleEn, item.titleDv) || 'Organisation structure'}
+          </p>
+          <p className="mt-1 text-xs text-ink-500">
+            {t('admin.tab.structure')} · {item.submittedBy} · {item.submittedAt ? new Date(item.submittedAt).toLocaleString() : ''}
+          </p>
+          {item.changeSummary && <p className="mt-2 text-sm text-ink-700">{item.changeSummary}</p>}
+          {item.stats && (
+            <p className="mt-1 text-xs text-ink-500">
+              {item.stats.units} units · {item.stats.positions} positions · {item.stats.filled} filled · {item.stats.vacant} vacant
+            </p>
+          )}
+          <details className="mt-3">
+            <summary className="cursor-pointer text-sm font-medium text-primary-700">{t('admin.workflow.preview')}</summary>
+            <div className="mt-3 rounded-xl border border-ink-100 bg-white p-4">
+              <OrganisationChart data={item.snapshot} />
+            </div>
+          </details>
+          <textarea
+            value={comments[item.id] ?? ''}
+            onChange={(e) => setComments((c) => ({ ...c, [item.id]: e.target.value }))}
+            placeholder={t('admin.workflow.comment')}
+            aria-label={t('admin.workflow.comment')}
+            rows={2}
+            className="mt-3 w-full rounded-xl border border-ink-200 px-3 py-2 text-sm"
+          />
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={() => actOrg(item, 'approve')} className="rounded-full bg-primary-700 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-800">
+              {t('admin.workflow.approve')}
+            </button>
+            <button type="button" onClick={() => actOrg(item, 'request-changes')} disabled={!comments[item.id]?.trim()} className={buttonClass}>
+              {t('admin.workflow.requestChanges')}
+            </button>
+          </div>
+        </article>
+      ))}
+      {(loading || (items.length === 0 && orgItems.length === 0)) && (
         <div className="rounded-2xl border border-ink-100 bg-white px-5 py-10 text-sm text-ink-500">{t(loading ? 'loading.default' : 'admin.workflow.queueEmpty')}</div>
       )}
       {items.map((item) => (

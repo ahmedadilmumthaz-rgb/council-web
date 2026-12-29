@@ -4,13 +4,15 @@ import { adminApi, ApiRequestError, errorMessage } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { useLang } from '../../lib/i18n';
 import { navigate } from '../../lib/router';
-import type { AdminRole, AdminUser, Announcement, Appointment, AttendanceStatus, AuditLog, Committee, CommitteeInput, CommitteeMember, CommitteeRole, Document, DocumentCategory, DocumentInput, DocumentVisibility, Event, EventCategory, EventInput, Gallery, GalleryInput, GalleryItemInput, GovernanceBody, MediaAsset, MediaAssetInput, NavItem, NewsArticle, NewsArticleInput, NewsCategory, Person, PersonInput, PersonOption, Project, Publication, Report, ReportInput, ReportType, Resolution, ResolutionInput, ResolutionStatus, ResolutionUpdate, Service, ServiceInput, Sitting, SittingAgendaItem, SittingAttendance, SittingBody, SittingInput, SittingStatus, SittingType, SiteBranding, SitePages, SiteSettings, SocialLink, SocialPlatform, Term, TermInput, UserInput } from '../../lib/types';
+import type { AdminRole, AdminUser, Announcement, AttendanceStatus, AuditLog, Committee, CommitteeInput, CommitteeMember, CommitteeRole, Document, DocumentCategory, DocumentInput, DocumentVisibility, Event, EventCategory, EventInput, Gallery, GalleryInput, GalleryItemInput, GovernanceBody, MediaAsset, MediaAssetInput, NavItem, NewsArticle, NewsArticleInput, NewsCategory, Person, PersonOption, Project, Publication, Report, ReportInput, ReportType, Resolution, ResolutionInput, ResolutionStatus, ResolutionUpdate, Service, ServiceInput, Sitting, SittingAgendaItem, SittingAttendance, SittingBody, SittingInput, SittingStatus, SittingType, SiteBranding, SitePages, SiteSettings, SocialLink, SocialPlatform, Term, TermInput, UserInput } from '../../lib/types';
 import { PermissionsContext, ReviewManager, useCanPublish, WorkflowActions } from './Workflow';
 import { HeroManager } from './HeroManager';
 import { StructureManager } from './StructureManager';
-import { PersonPhoto, SittingFiles } from './RecordFiles';
+import { SittingFiles } from './RecordFiles';
+import { PeopleManager } from './PeopleManager';
 import { LoadingState } from '../LoadingState';
 import { BrandingPanel } from './BrandingPanel';
+import { TranslationPanel } from './TranslationPanel';
 import { BrandFontsPanel } from './BrandFontsPanel';
 import { FormsManager } from './FormsManager';
 import { MenuBuilder } from './MenuBuilder';
@@ -18,7 +20,7 @@ import { PagePanel } from './PagePanel';
 import { PublicationForm } from './PublicationForm';
 import { ProjectForm } from './ProjectForm';
 import { AnnouncementForm } from './AnnouncementForm';
-import { BilingualField, Field, SelectField, inputClass } from '../../components/admin/Fields';
+import { BilingualField, Field, SelectField, TranslatableInput, inputClass } from '../../components/admin/Fields';
 
 type Session = 'checking' | 'out' | 'in';
 
@@ -189,7 +191,7 @@ function LoginPanel({ onSuccess }: { onSuccess: (user: AdminUser) => void }) {
   );
 }
 
-type AdminTab = 'publications' | 'announcements' | 'projects' | 'forms' | 'home' | 'about' | 'branding' | 'nav' | 'fonts' | 'users' | 'audit' | 'people' | 'structure' | 'terms' | 'committees' | 'sittings' | 'resolutions' | 'news' | 'social' | 'documents' | 'media' | 'reports' | 'events' | 'services' | 'galleries' | 'review' | 'hero';
+type AdminTab = 'publications' | 'announcements' | 'projects' | 'forms' | 'home' | 'about' | 'branding' | 'nav' | 'fonts' | 'users' | 'audit' | 'people' | 'structure' | 'terms' | 'committees' | 'sittings' | 'resolutions' | 'news' | 'social' | 'documents' | 'media' | 'reports' | 'events' | 'services' | 'galleries' | 'review' | 'hero' | 'translation';
 
 function AdminWorkspace({
   onSettingsChanged,
@@ -208,7 +210,8 @@ function AdminWorkspace({
   const permissions = currentUser?.permissions ?? [];
   const [tab, setTab] = useState<AdminTab>('publications');
 
-  const tabs: { value: AdminTab; permission?: string }[] = [
+  const isSuperAdmin = currentUser?.roleKey === 'SUPER_ADMIN';
+  const tabs: { value: AdminTab; permission?: string; anyPermission?: string[]; superAdmin?: boolean }[] = [
     { value: 'publications', permission: 'publications.manage' },
     { value: 'announcements', permission: 'announcements.manage' },
     { value: 'projects', permission: 'projects.manage' },
@@ -220,7 +223,7 @@ function AdminWorkspace({
     { value: 'nav', permission: 'nav.manage' },
     { value: 'fonts', permission: 'fonts.manage' },
     { value: 'people', permission: 'people.manage' },
-    { value: 'structure', permission: 'people.manage' },
+    { value: 'structure', anyPermission: ['people.manage', 'content.publish'] },
     { value: 'terms', permission: 'people.manage' },
     { value: 'committees', permission: 'committees.manage' },
     { value: 'sittings', permission: 'sittings.manage' },
@@ -236,9 +239,15 @@ function AdminWorkspace({
     { value: 'review', permission: 'content.publish' },
     { value: 'users', permission: 'users.manage' },
     { value: 'audit', permission: 'audit.view' },
+    { value: 'translation', superAdmin: true },
   ];
 
-  const visible = tabs.filter((item) => !item.permission || permissions.includes(item.permission));
+  const visible = tabs.filter(
+    (item) =>
+      (!item.permission || permissions.includes(item.permission)) &&
+      (!item.anyPermission || item.anyPermission.some((permission) => permissions.includes(permission))) &&
+      (!item.superAdmin || isSuperAdmin)
+  );
   const active: AdminTab = visible.some((item) => item.value === tab) ? tab : visible[0]?.value ?? 'publications';
 
   return (
@@ -284,6 +293,7 @@ function AdminWorkspace({
       {active === 'review' && <ReviewManager />}
       {active === 'users' && <UsersManager />}
       {active === 'audit' && <AuditViewer />}
+      {active === 'translation' && isSuperAdmin && <TranslationPanel />}
     </div>
     </PermissionsContext.Provider>
   );
@@ -496,244 +506,6 @@ function todayIso(): string {
 
 const BODY_OPTIONS = ['council', 'wdc', 'staff'] as const;
 const ROLE_OPTIONS = ['chairperson', 'vice_chairperson', 'secretary', 'member'] as const;
-
-function PeopleManager() {
-  const { t, pick } = useLang();
-  const [items, setItems] = useState<Person[]>([]);
-  const [terms, setTerms] = useState<Term[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Person | 'new' | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [people, termList] = await Promise.all([adminApi.people.list(), adminApi.terms.list()]);
-      setItems(people);
-      setTerms(termList);
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { void load(); }, [load]);
-
-  const remove = async (id: string) => {
-    if (!window.confirm(t('admin.people.deleteConfirm'))) return;
-    try { await adminApi.people.remove(id); await load(); } catch (err) { setError(errorMessage(err)); }
-  };
-
-  if (editing) {
-    return (
-      <div className="mt-6 space-y-6">
-        <PersonForm
-          initial={editing === 'new' ? null : editing}
-          onCancel={() => setEditing(null)}
-          onSaved={(saved) => { if (editing === 'new') { setEditing(null); void load(); } else setEditing(saved); }}
-        />
-        {editing !== 'new' && <PersonPhoto person={editing} onChanged={setEditing} />}
-        {editing !== 'new' && (
-          <AppointmentsEditor
-            personId={editing.id}
-            appointments={editing.appointments}
-            terms={terms}
-            onChanged={(appointments) => setEditing({ ...editing, appointments })}
-          />
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <section className="mt-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink-500">{loading ? t('loading.default') : t('admin.people.count', { count: items.length })}</p>
-        <button onClick={() => setEditing('new')} className="inline-flex items-center gap-1.5 rounded-full bg-primary-700 px-4 py-2 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-800">
-          <Plus size={15} />{t('admin.people.add')}
-        </button>
-      </div>
-      {error && <p className="mt-4 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700">{error}</p>}
-      <div className="mt-4 overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-card">
-        {loading ? <div className="px-5 py-10 text-sm text-ink-500">{t('loading.default')}</div> : items.length === 0 ? <div className="px-5 py-10 text-sm text-ink-500">{t('admin.people.none')}</div> : (
-          <ul className="divide-y divide-ink-100">
-            {items.map((person) => (
-              <li key={person.id} className="flex flex-wrap items-start justify-between gap-4 px-5 py-4">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-medium text-ink-900">{pick(person.nameEn, person.nameDv)}</p>
-                    {!person.isActive && <span className="rounded-full bg-danger-50 px-2 py-0.5 text-[10px] font-semibold text-danger-700">{t('admin.people.inactive')}</span>}
-                  </div>
-                  <p className="mt-1 text-xs text-ink-500">
-                    {person.appointments.filter((a) => a.isCurrent).length > 0
-                      ? person.appointments.filter((a) => a.isCurrent).map((a) => pick(a.positionEn, a.positionDv)).join(' · ')
-                      : t('admin.people.noAppointments')}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button onClick={() => setEditing(person)} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-primary-700 ring-1 ring-ink-200 transition-colors hover:bg-primary-50"><Pencil size={13} />{t('admin.edit')}</button>
-                  <button onClick={() => remove(person.id)} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-danger-700 ring-1 ring-danger-200 transition-colors hover:bg-danger-50"><Trash2 size={13} />{t('admin.delete')}</button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function PersonForm({ initial, onSaved, onCancel }: { initial: Person | null; onSaved: (person: Person) => void; onCancel: () => void }) {
-  const { t } = useLang();
-  const [form, setForm] = useState({
-    nameEn: initial?.nameEn ?? '',
-    nameDv: initial?.nameDv ?? '',
-    titleEn: initial?.titleEn ?? '',
-    titleDv: initial?.titleDv ?? '',
-    biographyEn: initial?.biographyEn ?? '',
-    biographyDv: initial?.biographyDv ?? '',
-    email: initial?.email ?? '',
-    phone: initial?.phone ?? '',
-    isActive: initial?.isActive ?? true,
-  });
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const update = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((c) => ({ ...c, [key]: value }));
-
-  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    const payload: PersonInput = {
-      nameEn: form.nameEn.trim(),
-      nameDv: form.nameDv.trim(),
-      titleEn: form.titleEn.trim(),
-      titleDv: form.titleDv.trim(),
-      biographyEn: form.biographyEn,
-      biographyDv: form.biographyDv,
-      email: form.email.trim(),
-      phone: form.phone.trim(),
-      isActive: form.isActive,
-    };
-    try {
-      const saved = initial ? await adminApi.people.update(initial.id, payload) : await adminApi.people.create(payload);
-      onSaved(saved);
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <form onSubmit={submit} className="space-y-4 rounded-2xl border border-ink-100 bg-white p-5 shadow-card sm:p-6">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="font-display text-lg font-bold text-ink-900">{initial ? t('admin.people.edit') : t('admin.people.new')}</h3>
-        <button type="button" onClick={onCancel} className="text-sm font-medium text-ink-500 hover:text-ink-900">{t('admin.cancel')}</button>
-      </div>
-      <BilingualField label={t('admin.people.field.name')} en={form.nameEn} dv={form.nameDv} onEnChange={(v) => update('nameEn', v)} onDvChange={(v) => update('nameDv', v)} />
-      <BilingualField label={t('admin.people.field.title')} en={form.titleEn} dv={form.titleDv} onEnChange={(v) => update('titleEn', v)} onDvChange={(v) => update('titleDv', v)} required={false} />
-      <BilingualField label={t('admin.people.field.biography')} en={form.biographyEn} dv={form.biographyDv} onEnChange={(v) => update('biographyEn', v)} onDvChange={(v) => update('biographyDv', v)} multiline rows={4} required={false} />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t('admin.people.field.email')}><input type="email" dir="ltr" value={form.email} onChange={(e) => update('email', e.target.value)} className={inputClass} /></Field>
-        <Field label={t('admin.people.field.phone')}><input dir="ltr" value={form.phone} onChange={(e) => update('phone', e.target.value)} className={inputClass} /></Field>
-      </div>
-      <label className="flex items-center gap-2 text-sm text-ink-700">
-        <input type="checkbox" checked={form.isActive} onChange={(e) => update('isActive', e.target.checked)} className="h-4 w-4 rounded border-ink-300 text-primary-700" />
-        {t('admin.people.field.isActive')}
-      </label>
-      {error && <p className="rounded-xl border border-danger-200 bg-danger-50 px-3 py-2 text-sm text-danger-700">{error}</p>}
-      <button type="submit" disabled={saving} className="rounded-full bg-primary-700 px-5 py-2.5 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-800 disabled:opacity-60">{saving ? t('admin.saving') : t('admin.save')}</button>
-    </form>
-  );
-}
-
-function AppointmentsEditor({ personId, appointments, terms, onChanged }: { personId: string; appointments: Appointment[]; terms: Term[]; onChanged: (appointments: Appointment[]) => void }) {
-  const { t, pick } = useLang();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({ body: 'council' as GovernanceBody, positionEn: '', positionDv: '', termId: '', startDate: todayIso(), endDate: '', isCurrent: true });
-
-  const update = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((c) => ({ ...c, [key]: value }));
-
-  const add = async () => {
-    if (!form.positionEn.trim() && !form.positionDv.trim()) {
-      setError(t('admin.people.appointments.positionRequired'));
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const created = await adminApi.appointments.create({
-        personId,
-        body: form.body,
-        positionEn: form.positionEn.trim(),
-        positionDv: form.positionDv.trim(),
-        termId: form.termId || null,
-        startDate: form.startDate,
-        endDate: form.endDate || null,
-        isCurrent: form.isCurrent,
-        sortOrder: appointments.length,
-      });
-      onChanged([...appointments, created]);
-      setForm({ body: 'council', positionEn: '', positionDv: '', termId: '', startDate: todayIso(), endDate: '', isCurrent: true });
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const remove = async (id: string) => {
-    if (!window.confirm(t('admin.people.appointments.removeConfirm'))) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await adminApi.appointments.remove(id);
-      onChanged(appointments.filter((a) => a.id !== id));
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="rounded-2xl border border-ink-100 bg-white p-5 shadow-card sm:p-6">
-      <h3 className="font-display text-base font-bold text-ink-900">{t('admin.people.appointments')}</h3>
-      <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        <SelectField label={t('admin.people.appointments.field.body')} value={form.body} onChange={(v) => update('body', v as GovernanceBody)} options={BODY_OPTIONS.map((b) => ({ value: b, label: t((`gov.body.${b}`) as never) }))} />
-        <Field label={t('admin.people.appointments.field.positionEn')}><input dir="ltr" value={form.positionEn} onChange={(e) => update('positionEn', e.target.value)} className={inputClass} /></Field>
-        <Field label={t('admin.people.appointments.field.positionDv')}><input dir="rtl" value={form.positionDv} onChange={(e) => update('positionDv', e.target.value)} className={inputClass} /></Field>
-      </div>
-      <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        <SelectField label={t('admin.people.appointments.field.term')} value={form.termId} onChange={(v) => update('termId', v)} options={[{ value: '', label: '—' }, ...terms.map((term) => ({ value: term.id, label: term.name }))]} />
-        <Field label={t('admin.people.appointments.field.startDate')}><input type="date" value={form.startDate} onChange={(e) => update('startDate', e.target.value)} className={inputClass} /></Field>
-        <Field label={t('admin.people.appointments.field.endDate')}><input type="date" value={form.endDate} onChange={(e) => update('endDate', e.target.value)} className={inputClass} /></Field>
-      </div>
-      <label className="mt-3 flex items-center gap-2 text-sm text-ink-700">
-        <input type="checkbox" checked={form.isCurrent} onChange={(e) => update('isCurrent', e.target.checked)} className="h-4 w-4 rounded border-ink-300 text-primary-700" />
-        {t('admin.people.appointments.field.current')}
-      </label>
-      <button type="button" onClick={add} disabled={busy} className="mt-3 rounded-full bg-primary-700 px-5 py-2 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-800 disabled:opacity-60">{t('admin.people.appointments.add')}</button>
-      {error && <p className="mt-2 rounded-xl border border-danger-200 bg-danger-50 px-3 py-2 text-sm text-danger-700">{error}</p>}
-      <div className="mt-4 space-y-2">
-        {appointments.length === 0 ? <p className="text-sm text-ink-400">{t('admin.people.appointments.none')}</p> : appointments.map((a) => (
-          <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-100 bg-sand-50 px-3 py-2">
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-ink-900">{pick(a.positionEn, a.positionDv)}</p>
-              <p className="text-xs text-ink-500">{t((`gov.body.${a.body}`) as never)}{a.termName ? ` · ${a.termName}` : ''}{!a.isCurrent ? ` · ${t('admin.people.appointments.former')}` : ''}</p>
-            </div>
-            <button type="button" onClick={() => remove(a.id)} disabled={busy} className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-danger-700 ring-1 ring-danger-200 transition-colors hover:bg-danger-50 disabled:opacity-60">{t('admin.people.appointments.remove')}</button>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 function TermsManager() {
   const { t } = useLang();
@@ -1295,8 +1067,8 @@ function AgendaEditor({ sittingId, items, people, onChanged }: { sittingId: stri
     <div className="rounded-2xl border border-ink-100 bg-white p-5 shadow-card sm:p-6">
       <h3 className="font-display text-base font-bold text-ink-900">{t('admin.sittings.agenda')}</h3>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <Field label={t('admin.sittings.agenda.field.title')}><input value={form.titleEn} onChange={(e) => update('titleEn', e.target.value)} className={inputClass} /></Field>
-        <Field label={t('admin.sittings.agenda.field.title')}><input dir="rtl" value={form.titleDv} onChange={(e) => update('titleDv', e.target.value)} className={inputClass} /></Field>
+        <Field label={t('admin.sittings.agenda.field.title')}><TranslatableInput language="en" value={form.titleEn} onChange={(v) => update('titleEn', v)} onTranslated={(v) => update('titleDv', v)} /></Field>
+        <Field label={t('admin.sittings.agenda.field.title')}><TranslatableInput language="dv" value={form.titleDv} onChange={(v) => update('titleDv', v)} onTranslated={(v) => update('titleEn', v)} /></Field>
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <Field label={t('admin.sittings.agenda.field.reference')}><input dir="ltr" value={form.reference} onChange={(e) => update('reference', e.target.value)} className={inputClass} /></Field>
@@ -1601,8 +1373,8 @@ function UpdatesEditor({ resolutionId, updates, onChanged }: { resolutionId: str
     <div className="rounded-2xl border border-ink-100 bg-white p-5 shadow-card sm:p-6">
       <h3 className="font-display text-base font-bold text-ink-900">{t('admin.resolutions.updates')}</h3>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        <Field label={t('admin.resolutions.updates.field.note')}><input value={form.noteEn} onChange={(e) => update('noteEn', e.target.value)} className={inputClass} /></Field>
-        <Field label={t('admin.resolutions.updates.field.note')}><input dir="rtl" value={form.noteDv} onChange={(e) => update('noteDv', e.target.value)} className={inputClass} /></Field>
+        <Field label={t('admin.resolutions.updates.field.note')}><TranslatableInput language="en" value={form.noteEn} onChange={(v) => update('noteEn', v)} onTranslated={(v) => update('noteDv', v)} /></Field>
+        <Field label={t('admin.resolutions.updates.field.note')}><TranslatableInput language="dv" value={form.noteDv} onChange={(v) => update('noteDv', v)} onTranslated={(v) => update('noteEn', v)} /></Field>
         <Field label={t('admin.resolutions.updates.field.date')}><input type="date" value={form.date} onChange={(e) => update('date', e.target.value)} className={inputClass} /></Field>
       </div>
       <button type="button" onClick={add} disabled={busy} className="mt-3 rounded-full bg-primary-700 px-5 py-2 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-800 disabled:opacity-60">{t('admin.resolutions.updates.add')}</button>
@@ -2697,8 +2469,8 @@ function GalleryForm({ initial, onSaved, onCancel }: { initial: Gallery | null; 
               {entry.kind === 'image' ? <img src={entry.url} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center text-ink-300"><Film size={28} /></span>}
             </div>
             <div className="min-w-0 flex-1 space-y-2">
-              <input dir="ltr" value={entry.captionEn} onChange={(e) => updateEntry(index, { captionEn: e.target.value })} placeholder={t('admin.galleries.captionEn')} aria-label={t('admin.galleries.captionEn')} className={inputClass} />
-              <input dir="rtl" value={entry.captionDv} onChange={(e) => updateEntry(index, { captionDv: e.target.value })} placeholder={t('admin.galleries.captionDv')} aria-label={t('admin.galleries.captionDv')} className={inputClass} />
+              <TranslatableInput language="en" value={entry.captionEn} onChange={(v) => updateEntry(index, { captionEn: v })} onTranslated={(v) => updateEntry(index, { captionDv: v })} placeholder={t('admin.galleries.captionEn')} ariaLabel={t('admin.galleries.captionEn')} />
+              <TranslatableInput language="dv" value={entry.captionDv} onChange={(v) => updateEntry(index, { captionDv: v })} onTranslated={(v) => updateEntry(index, { captionEn: v })} placeholder={t('admin.galleries.captionDv')} ariaLabel={t('admin.galleries.captionDv')} />
               <input value={entry.altText} onChange={(e) => updateEntry(index, { altText: e.target.value })} placeholder={t('admin.galleries.altText')} aria-label={t('admin.galleries.altText')} className={inputClass} />
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => move(index, -1)} disabled={index === 0} className={smallButton}>{t('admin.galleries.moveUp')}</button>

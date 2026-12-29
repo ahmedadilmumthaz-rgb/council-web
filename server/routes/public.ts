@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { submissionRateLimit } from '../auth';
 import { prisma } from '../prisma';
-import { announcementDto, committeeDto, documentDto, eventDto, galleryDto, milestoneDto, newsArticleDto, orgUnitDto, pageHeroDto, pageTextsDto, personDto, projectDto, publicationDto, publicRegistrationFormDto, reportDto, resolutionDto, serviceDto, siteSettingsDto, sittingDto, termDto } from '../serialize';
+import { announcementDto, committeeDto, documentDto, eventDto, galleryDto, milestoneDto, newsArticleDto, pageHeroDto, pageTextsDto, personDto, projectDto, publicationDto, publicRegistrationFormDto, reportDto, resolutionDto, serviceDto, siteSettingsDto, sittingDto, termDto } from '../serialize';
+import { publicStructurePayload } from '../organisation';
 import { parseFormFields, validateSubmissionAnswers, isFormOpen } from '../forms';
 import { ApiError, asObject } from '../validation';
 
@@ -131,9 +132,9 @@ publicRouter.get('/sittings/:id', async (req, res) => {
   });
 });
 
+// Public organisation chart: only the latest published and approved version.
 publicRouter.get('/structure', async (_req, res) => {
-  const rows = await prisma.orgUnit.findMany({ orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] });
-  res.json(rows.map(orgUnitDto));
+  res.json(await publicStructurePayload());
 });
 
 publicRouter.get('/resolutions', async (_req, res) => {
