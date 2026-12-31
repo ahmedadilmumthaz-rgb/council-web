@@ -148,6 +148,7 @@ function SharePreview({ form }: { form: SiteBranding }) {
   const shareLang = form.shareLanguage === 'en' ? 'en' : 'dv';
   const siteName = pickText(shareLang, form.siteName.en, form.siteName.dv, 'Republic Gazette');
   const description = pickText(shareLang, form.tagline.en, form.tagline.dv, '');
+  const customShare = Boolean(form.shareImage?.url);
   const image = form.shareImage?.url || rasterLogo(form.logo?.url) || '';
   const favicon = form.logo?.url || '/favicon.svg';
 
@@ -160,7 +161,7 @@ function SharePreview({ form }: { form: SiteBranding }) {
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="overflow-hidden rounded-xl border border-ink-200 bg-white">
           <div className="flex items-center gap-2 px-3 py-2">
-            <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-primary-50">
+            <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-primary-50 p-0.5">
               <img src={favicon} alt="" className="h-full w-full object-contain" />
             </span>
             <div className="min-w-0">
@@ -169,7 +170,13 @@ function SharePreview({ form }: { form: SiteBranding }) {
             </div>
           </div>
           {image ? (
-            <img src={image} alt="" className="aspect-[1.91/1] w-full bg-sand-100 object-cover" />
+            customShare ? (
+              <img src={image} alt="" className="aspect-[1.91/1] w-full bg-sand-100 object-cover" />
+            ) : (
+              <div className="flex aspect-[1.91/1] w-full items-center justify-center bg-gradient-to-br from-sand-50 to-primary-50 p-4">
+                <img src={image} alt="" className="max-h-full max-w-full object-contain drop-shadow-sm" />
+              </div>
+            )
           ) : (
             <div className="flex aspect-[1.91/1] w-full items-center justify-center bg-gradient-to-br from-primary-100 to-primary-50 text-[10px] font-semibold uppercase tracking-wide text-primary-700">
               {siteName}
@@ -188,7 +195,13 @@ function SharePreview({ form }: { form: SiteBranding }) {
             {description && <p className="mt-0.5 line-clamp-2 text-[10px] text-ink-600">{description}</p>}
             <div className="mt-1.5 flex items-center gap-2 rounded-md bg-white p-1.5">
               {image ? (
-                <img src={image} alt="" className="h-12 w-16 shrink-0 rounded object-cover" />
+                customShare ? (
+                  <img src={image} alt="" className="h-12 w-16 shrink-0 rounded object-cover" />
+                ) : (
+                  <span className="flex h-12 w-16 shrink-0 items-center justify-center rounded bg-white p-1 ring-1 ring-ink-100">
+                    <img src={image} alt="" className="h-full w-full object-contain" />
+                  </span>
+                )
               ) : (
                 <span className="flex h-12 w-16 shrink-0 items-center justify-center rounded bg-primary-50 text-[9px] font-semibold text-primary-700">
                   Link

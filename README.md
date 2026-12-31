@@ -68,7 +68,7 @@ changes use `npm run db:migrate` (Prisma migrate dev) instead of `migrate deploy
 - Edit Home/About page copy in English and Dhivehi (blank values fall back to built-in text).
 - About page: structured institutional profile for Nellaidhoo Council with sections for **About the Council, Nellaidhoo – Our Island, Vision & Mission & Core Values, Responsibilities, Meet Your Council, Council Secretariat, Governance & Accountability and Related Links**. Council members and committees are pulled live from **People / Committees**, the Secretariat and departments from the published **Organisation structure**, office contact details from **Site settings**, and island highlights from **Island statistics**. The About page CMS editor supports bilingual content for every section, repeatable value/responsibility cards, section-specific image upload, reorder/enable/disable sections, related-link destination selection and a live preview with unsaved edits. Migration `20261231180000_about_page_redesign` removes obsolete About copy overrides so the redesigned content appears.
 - Edit site settings: site name, tagline, office name, address, email, contact number, optional hotline (shown larger in the footer), hours, footer text (bilingual), and logo.
-- Logo upload: PNG/JPG/WEBP/SVG, up to 2 MB. Stored in `uploads/logos/` and served at `/api/logos/<file>`. Remove restores the default emblem.
+- Logo upload: PNG/JPG/WEBP/SVG, up to 2 MB. Raster logos are automatically optimised for the web with `sharp` (auto-oriented, capped at 1024 px, small logos lifted to at least 512 px and compressed for clear favicon/header/share-preview display); SVGs are kept vector. Stored in `uploads/logos/` and served at `/api/logos/<file>`. Remove restores the default emblem. Share-preview fallback renders the logo with `object-contain` rather than cropping it.
 - Navigation: add/edit/remove/reorder/hide extra nav links. Use internal links like `#/publications` or full `https://` URLs for external sites.
 - Brand kit fonts: upload WOFF2/WOFF/TTF/OTF (up to 5 MB) per text role — title, subtitle, heading, body, and Dhivehi — in the CMS; stored in `uploads/fonts/`. Each role also has adjustable size (70–160%) and line spacing (0.8–2.5).
 - Attachments: add PDF/image/TXT/CSV/Office documents (up to 10 MB each) to publications; files are stored in `uploads/attachments/` and appear as downloads on the public detail page.
@@ -311,8 +311,9 @@ validates every payload and returns field-specific errors.
 The **Brand kit fonts** tab in the CMS accepts WOFF2, WOFF, TTF or OTF files up
 to 5 MB for each text role: title, subtitle, heading, body, and Dhivehi. The
 file's signature is checked server-side (the extension is not trusted), the
-previous file is deleted when a new one replaces it, and "Remove" restores the
-default face. Each uploaded font is applied through a role-specific CSS
+previous file is deleted when a new one replaces it, and "Restore defaults"
+removes the custom face, resets that role's size and line-spacing override, and
+returns it to the default typography. Each uploaded font is applied through a role-specific CSS
 variable (`--font-title`, `--font-subtitle`, `--font-heading`, `--font-body`,
 `--font-dhivehi`); the Dhivehi slot takes precedence in Thaana text, so English
 pages keep Plus Jakarta Sans / Inter.
@@ -320,8 +321,10 @@ pages keep Plus Jakarta Sans / Inter.
 Every role also has **Font size** (70–160%) and **Line spacing** (0.8–2.5)
 controls. These persist even when no font file is uploaded and are applied as
 scale/leading CSS variables on `<html>`. The body slot scales the root font
-size, while the other roles scale their text directly. Reset returns both
-values to the original design. Dhivehi text defaults to looser leading (1.8)
+size, while the other roles scale their text directly. The per-role Reset
+button returns size and line spacing to the original design without removing
+an uploaded font; "Restore defaults" resets the font and spacing together.
+Dhivehi text defaults to looser leading (1.8)
 and normal tracking to prevent Thaana glyphs from overlapping in hero headings;
 raise the Dhivehi line spacing further from the CMS if a custom face needs it.
 

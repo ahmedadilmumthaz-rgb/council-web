@@ -59,6 +59,7 @@ export function BrandFontsPanel({
 }) {
   const { t } = useLang();
   const [fonts, setFonts] = useState<BrandFonts>({});
+  const [savedStyles, setSavedStyles] = useState<FontStyles>({});
   const [drafts, setDrafts] = useState<Partial<Record<FontSlot, StyleDraft>>>({});
   const [ready, setReady] = useState(false);
   const [busySlot, setBusySlot] = useState<FontSlot | null>(null);
@@ -74,6 +75,7 @@ export function BrandFontsPanel({
       .then((settings) => {
         if (!active) return;
         setFonts(settings.fonts ?? (settings.dhivehiFont ? { dhivehi: settings.dhivehiFont } : {}));
+        setSavedStyles(settings.fontStyles ?? {});
         setDrafts(draftsFromSettings(settings));
       })
       .finally(() => {
@@ -88,6 +90,7 @@ export function BrandFontsPanel({
 
   const applySettings = (settings: SiteSettings) => {
     setFonts(settings.fonts ?? {});
+    setSavedStyles(settings.fontStyles ?? {});
     setDrafts(draftsFromSettings(settings));
     onSettingsChanged(settings);
   };
@@ -177,6 +180,7 @@ export function BrandFontsPanel({
     try {
       const settings = await adminApi.fonts.remove(slot);
       applySettings(settings);
+      clearInput(slot);
       setNotice(slot, t('admin.fonts.removed'));
     } catch (err) {
       setError(slot, errorMessage(err));
@@ -197,6 +201,7 @@ export function BrandFontsPanel({
           const current = fonts[slot];
           const file = files[slot] ?? null;
           const busy = busySlot === slot;
+          const hasSavedStyle = Boolean(savedStyles[slot]);
           return (
             <div key={slot} className="rounded-2xl border border-ink-100 bg-white p-5 shadow-card">
               <div className="flex items-start justify-between gap-3">
@@ -290,7 +295,7 @@ export function BrandFontsPanel({
                   <Upload size={13} />
                   {busy ? t('admin.fonts.uploading') : t('admin.fonts.upload')}
                 </button>
-                {current && (
+                {(current || hasSavedStyle) && (
                   <button type="button" onClick={() => remove(slot)} disabled={busy} className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-ink-700 ring-1 ring-ink-200 transition-colors hover:bg-ink-50 disabled:opacity-60">
                     <RotateCcw size={13} />
                     {t('admin.fonts.remove')}

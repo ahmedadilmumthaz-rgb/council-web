@@ -293,6 +293,46 @@ test('site branding saves colours and a share image for link previews', async ()
   assert.equal((await visitor('/settings')).body.branding.shareImage, null);
 });
 
+test('restoring default brand typography removes the font, file and style override', async () => {
+  const fontForm = () => {
+    const form = new FormData();
+    form.append('font', new Blob([new Uint8Array([0, 1, 0, 0, 0, 1, 2, 3, 4, 5])], { type: 'font/ttf' }), 'SmokeSans.ttf');
+    return form;
+  };
+
+  const upload = await admin('/admin/fonts/dhivehi', 'POST', fontForm());
+  assert.equal(upload.status, 201);
+  const fontUrl = upload.body.fonts.dhivehi.url;
+  assert.match(fontUrl, /^\/api\/fonts\/dhivehi-[0-9a-f]+\.ttf$/);
+  assert.equal(upload.body.dhivehiFont.name, 'SmokeSans');
+  assert.equal((await fetch(`http://127.0.0.1:${PORT}${fontUrl}`)).status, 200);
+
+  const style = await admin('/admin/fonts/dhivehi/style', 'PUT', { sizePercent: 115, lineHeight: 1.9 });
+  assert.equal(style.status, 200);
+  assert.deepEqual(style.body.fontStyles.dhivehi, { sizePercent: 115, lineHeight: 1.9 });
+
+  const restored = await admin('/admin/fonts/dhivehi', 'DELETE');
+  assert.equal(restored.status, 200);
+  assert.equal(restored.body.fonts.dhivehi, undefined);
+  assert.equal(restored.body.dhivehiFont, null);
+  assert.equal(restored.body.fontStyles.dhivehi, undefined);
+
+  const pub = (await visitor('/settings')).body;
+  assert.equal(pub.fonts.dhivehi, undefined);
+  assert.equal(pub.dhivehiFont, null);
+  assert.equal(pub.fontStyles.dhivehi, undefined);
+  assert.equal((await fetch(`http://127.0.0.1:${PORT}${fontUrl}`)).status, 404);
+
+  // Legacy Dhivehi font endpoint restores the same complete default state.
+  const legacyUpload = await admin('/admin/font', 'POST', fontForm());
+  assert.equal(legacyUpload.status, 201);
+  assert.equal((await admin('/admin/fonts/dhivehi/style', 'PUT', { sizePercent: 130, lineHeight: null })).status, 200);
+  const legacyRestored = await admin('/admin/font', 'DELETE');
+  assert.equal(legacyRestored.status, 200);
+  assert.equal(legacyRestored.body.dhivehiFont, null);
+  assert.equal(legacyRestored.body.fontStyles.dhivehi, undefined);
+});
+
 test('translation settings are super-admin only and hide the API key', async () => {
   assert.equal((await staff.secretary('/admin/translation')).status, 403);
   const initial = await admin('/admin/translation');
@@ -990,6 +1030,13 @@ test('backup and restore: content, settings and uploads restore without touching
   assert.equal(logoUpload.status, 201);
   const logoUrl = logoUpload.body.branding.logo.url;
   assert.match(logoUrl, /^\/api\/logos\/logo-[0-9a-f]+\.png$/);
+  // Uploaded raster logos are optimised for crisp previews (small images are upscaled).
+  const uploadedLogoBytes = readFileSync(path.join(process.cwd(), 'uploads', 'logos', path.basename(logoUrl)));
+  assert.equal(uploadedLogoBytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  const logoWidth = uploadedLogoBytes.readUInt32BE(16);
+  const logoHeight = uploadedLogoBytes.readUInt32BE(20);
+  assert.ok(logoWidth >= 512 && logoWidth <= 1024);
+  assert.ok(logoHeight >= 512 && logoHeight <= 1024);
   const beforeBranding = (await visitor('/settings')).body.branding;
 
   // Download the backup ZIP as the super admin.

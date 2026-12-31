@@ -874,6 +874,9 @@ adminRouter.delete('/fonts/:slot', async (req, res) => {
       await removeFontFile(legacy.dhivehiFontFile);
     }
   }
+  // Restoring a role to its default face also resets its size/line-spacing
+  // override so the typography is genuinely back to the built-in design.
+  await prisma.fontStyle.deleteMany({ where: { slot } });
   res.json(await fullSettings());
 });
 
@@ -927,6 +930,7 @@ adminRouter.delete('/font', async (_req, res) => {
       await removeFontFile(legacy.dhivehiFontFile);
     }
   }
+  await prisma.fontStyle.deleteMany({ where: { slot: 'dhivehi' } });
   res.json(await fullSettings());
 });
 

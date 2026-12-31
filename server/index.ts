@@ -108,6 +108,13 @@ app.use(
   })
 );
 
+// API JSON responses (settings, fonts, navigation, etc.) must never be served
+// stale from the browser cache after a CMS change such as restoring a font.
+app.use((req, res, next) => {
+  if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
+  next();
+});
+
 app.use('/api/admin', adminRouter);
 app.use('/api', publicRouter);
 

@@ -76,7 +76,12 @@ export async function removeFontFile(fileName: string | null | undefined): Promi
   try {
     await unlink(path.join(FONT_DIR, fileName));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    // Restoring the default typography must still succeed if the old file is
+    // locked (common on Windows) or already gone. The database no longer
+    // references it, so it can never be served through the settings again.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      console.warn(`Could not remove font file ${fileName}:`, (error as Error).message);
+    }
   }
 }
 
