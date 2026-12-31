@@ -702,6 +702,8 @@ export const adminApi = {
           addressEn: input.address.en,
           addressDv: input.address.dv,
           email: input.email,
+          phone: input.phone,
+          hotline: input.hotline,
           hoursEn: input.hours.en,
           hoursDv: input.hours.dv,
           footerBlurbEn: input.footerBlurb.en,

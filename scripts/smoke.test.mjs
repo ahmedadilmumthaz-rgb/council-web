@@ -257,7 +257,8 @@ test('site branding saves colours and a share image for link previews', async ()
   const b = (await visitor('/settings')).body.branding;
   const payload = {
     siteNameEn: 'Smoke Council', siteNameDv: '', taglineEn: 'News and notices', taglineDv: '',
-    officeNameEn: '', officeNameDv: '', addressEn: '', addressDv: '', email: '',
+    officeNameEn: '', officeNameDv: '', addressEn: '', addressDv: '', email: 'info@smoke.example',
+    phone: '+960 6500000', hotline: '+960 7900000',
     hoursEn: '', hoursDv: '', footerBlurbEn: '', footerBlurbDv: '',
     primaryColor: '#112233', secondaryColor: '#445566',
   };
@@ -265,6 +266,9 @@ test('site branding saves colours and a share image for link previews', async ()
   assert.equal((await admin('/admin/branding', 'PUT', { ...payload, primaryColor: 'red' })).status, 400);
   const saved = await admin('/admin/branding', 'PUT', payload);
   assert.deepEqual(saved.body.branding.colorScheme, { primary: '#112233', secondary: '#445566' });
+  assert.equal(saved.body.branding.email, 'info@smoke.example');
+  assert.equal(saved.body.branding.phone, '+960 6500000');
+  assert.equal(saved.body.branding.hotline, '+960 7900000');
 
   const form = new FormData();
   form.append('image', new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])], { type: 'image/png' }), 'share.png');
@@ -279,6 +283,9 @@ test('site branding saves colours and a share image for link previews', async ()
   const pub = (await visitor('/settings')).body.branding;
   assert.deepEqual(pub.colorScheme, { primary: '#112233', secondary: '#445566' });
   assert.equal(pub.siteName.en, 'Smoke Council');
+  assert.equal(pub.email, 'info@smoke.example');
+  assert.equal(pub.phone, '+960 6500000');
+  assert.equal(pub.hotline, '+960 7900000');
   assert.match(pub.shareImage.url, /^\/api\/logos\/share-[0-9a-f]+\.png$/);
 
   assert.equal((await fetch(`http://127.0.0.1:${PORT}${pub.shareImage.url}`)).status, 200);

@@ -32,7 +32,7 @@ const SETTINGS_TABS: { id: SettingsTab; label: string; icon: typeof Building2; h
   { id: 'identity', label: 'Identity', icon: Building2, hint: 'Council name, site name, tagline and logo.' },
   { id: 'appearance', label: 'Appearance', icon: Palette, hint: 'Colour scheme and visual branding.' },
   { id: 'header', label: 'Header', icon: Monitor, hint: 'Office name shown in the top bar.' },
-  { id: 'contact', label: 'Contact', icon: Mail, hint: 'Address, email, office hours and contact details.' },
+  { id: 'contact', label: 'Contact', icon: Mail, hint: 'Address, email, contact number, hotline and office hours.' },
   { id: 'footer', label: 'Footer', icon: Share2, hint: 'Footer description and footer information.' },
   { id: 'seo', label: 'SEO & Sharing', icon: Smartphone, hint: 'Link sharing language, social preview image and favicon.' },
 ];
@@ -65,6 +65,8 @@ function LivePreview({ form }: { form: SiteBranding }) {
   const office = pickText(previewLang, form.officeName.en, form.officeName.dv, t('topbar.office'));
   const hours = pickText(previewLang, form.hours.en, form.hours.dv, '');
   const address = pickText(previewLang, form.address.en, form.address.dv, '');
+  const phone = form.phone.trim();
+  const hotline = form.hotline.trim();
   const blurb = pickText(previewLang, form.footerBlurb.en, form.footerBlurb.dv, t('footer.blurb'));
   const dir = previewLang === 'dv' ? 'rtl' : 'ltr';
 
@@ -118,7 +120,13 @@ function LivePreview({ form }: { form: SiteBranding }) {
           <p className="text-[9px] font-semibold uppercase tracking-wide opacity-70">{t('footer.contact')}</p>
           <p className="mt-1 line-clamp-2 text-[9px] leading-relaxed opacity-90">{blurb}</p>
           {address && <p className="mt-1 truncate text-[9px] opacity-75">{address}</p>}
-          {form.email && <p className="truncate text-[9px] opacity-75" dir="ltr">{form.email}</p>}
+          {form.email && <p className="truncate text-[9px] opacity-75"><span dir="ltr">{form.email}</span></p>}
+          {phone && <p className="truncate text-[9px] opacity-75"><span dir="ltr">{phone}</span></p>}
+          {hotline && (
+            <p className="mt-0.5 text-[10px] font-semibold text-white">
+              {t('footer.hotline')}: <span dir="ltr">{hotline}</span>
+            </p>
+          )}
         </div>
       </div>
 
@@ -606,10 +614,32 @@ export function BrandingPanel({
                     type="email"
                     value={form.email}
                     onChange={(e) => set('email', e.target.value)}
-                    placeholder="registry@opi.gov.example"
+                    placeholder="info@nellaidhoo.gov.mv"
                     className={inputClass}
                   />
                 </Field>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label={t('admin.branding.field.phone')} hint={t('admin.branding.field.phoneHint')}>
+                    <input
+                      dir="ltr"
+                      type="tel"
+                      value={form.phone}
+                      onChange={(e) => set('phone', e.target.value)}
+                      placeholder="+960 6500000"
+                      className={inputClass}
+                    />
+                  </Field>
+                  <Field label={t('admin.branding.field.hotline')} hint={t('admin.branding.field.hotlineHint')}>
+                    <input
+                      dir="ltr"
+                      type="tel"
+                      value={form.hotline}
+                      onChange={(e) => set('hotline', e.target.value)}
+                      placeholder="+960 7900000"
+                      className={inputClass}
+                    />
+                  </Field>
+                </div>
                 <BilingualField
                   label={t('admin.branding.field.hours')}
                   en={form.hours.en}

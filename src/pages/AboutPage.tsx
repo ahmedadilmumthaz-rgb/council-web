@@ -553,10 +553,17 @@ export function AboutPage({
         </p>
       )}
 
-      {branding && (branding.address.en || branding.address.dv || branding.email || branding.hours.en || branding.hours.dv) && (
+      {branding &&
+        (branding.address.en ||
+          branding.address.dv ||
+          branding.email ||
+          branding.phone ||
+          branding.hotline ||
+          branding.hours.en ||
+          branding.hours.dv) && (
         <div className="mt-4 rounded-3xl border border-ink-100 bg-sand-50/70 p-5 shadow-card sm:p-6">
           <h3 className="font-display text-base font-bold text-ink-900">{t('footer.contact')}</h3>
-          <div className="mt-3 grid gap-3 text-sm text-ink-600 sm:grid-cols-3">
+          <div className="mt-3 grid gap-3 text-sm text-ink-600 sm:grid-cols-2 lg:grid-cols-3">
             {(branding.address.en || branding.address.dv) && (
               <p className="flex items-start gap-2">
                 <MapPin size={16} className="mt-0.5 shrink-0 text-primary-700" />
@@ -564,9 +571,33 @@ export function AboutPage({
               </p>
             )}
             {branding.email && (
-              <p className="flex items-start gap-2" dir="ltr">
+              <p className="flex items-start gap-2">
                 <Mail size={16} className="mt-0.5 shrink-0 text-primary-700" />
-                <span>{branding.email}</span>
+                <span dir="ltr">{branding.email}</span>
+              </p>
+            )}
+            {branding.phone && (
+              <p className="flex items-start gap-2">
+                <Phone size={16} className="mt-0.5 shrink-0 text-primary-700" />
+                <a href={`tel:${branding.phone.replace(/[^\d+]/g, '')}`} className="hover:underline">
+                  <span dir="ltr">{branding.phone}</span>
+                </a>
+              </p>
+            )}
+            {branding.hotline && (
+              <p className="flex items-start gap-2">
+                <Phone size={16} className="mt-0.5 shrink-0 text-accent-600" />
+                <span>
+                  <span className="block text-[10px] font-semibold uppercase tracking-wide text-ink-400">
+                    {t('footer.hotline')}
+                  </span>
+                  <a
+                    href={`tel:${branding.hotline.replace(/[^\d+]/g, '')}`}
+                    className="font-display text-lg font-bold leading-tight text-ink-900 hover:underline"
+                  >
+                    <span dir="ltr">{branding.hotline}</span>
+                  </a>
+                </span>
               </p>
             )}
             {(branding.hours.en || branding.hours.dv) && (

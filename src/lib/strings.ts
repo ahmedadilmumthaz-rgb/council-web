@@ -1476,6 +1476,12 @@ export const STRINGS = {
   'admin.committees.members.externalNotice': { en: "Use this option for members from other government institutions, ministries, agencies or partner organisations who are not Council staff. They are stored on this committee membership and are not added to the Council People directory.", dv: "ކައުންސިލްގެ ސްޓާފްއެއް ނޫންނަމަވެސް އެހެން ސަރުކާރު އިދާރާތަކުން ނުވަތަ ޝަރީކު ޖަމްޢިއްޔާތަކުން ބައިވެރިވާ މެންބަރުންނަށް މި އިޚްތިޔާރު ބޭނުންކުރައްވާ. މިއީ މި ކޮމިޓީ މެންބަރުކަމުގައި ސަޕޯޓްކުރާނެއިރު ކައުންސިލްގެ ޕީޕަލް ޑައިރެކްޓަރީއަށް ނުލާނެ." },
   'admin.committees.members.mode.external': { en: "External member (other institution)", dv: "ބޭރު މެންބަރު (އެހެން އިދާރާއަކުން)" },
   'admin.committees.members.mode.existing': { en: "Council / staff person", dv: "ކައުންސިލް / ސްޓާފް ފަރާތް" },
+  'admin.branding.field.hotlineHint': { en: "Optional. When filled, the hotline is displayed larger in the footer contact section.", dv: "އިޚްތިޔާރީ. ފުރުއްވައިފިނަމަ ފުޓަރުގެ ގުޅޭނެ ބައިގައި ހޮޓްލައިން އިތުރަށް ބޮޑަށް ފެންނާނެ." },
+  'admin.branding.field.hotline': { en: "Hotline", dv: "ހޮޓްލައިން" },
+  'admin.branding.field.phoneHint': { en: "Shown in the footer contact details and on the About page.", dv: "ފުޓަރުގެ ގުޅޭނެ ތަފާސީލުގައިން އަދި އަބައުޓް ޞަފްޙާގައި މި ނަންބަރު ފެންނާނެ." },
+  'admin.branding.field.phone': { en: "Contact number", dv: "ގުޅޭނެ ނަންބަރު" },
+  'footer.hotline': { en: "Hotline", dv: "ހޮޓްލައިން" },
+  'footer.phone': { en: "Phone", dv: "ފޯން" },
 } satisfies Record<string, Translation>;
 
 export type StringKey = keyof typeof STRINGS;

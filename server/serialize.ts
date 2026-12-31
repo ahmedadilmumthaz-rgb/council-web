@@ -327,6 +327,8 @@ export function siteSettingsDto(
       officeName: { en: row?.officeNameEn ?? '', dv: row?.officeNameDv ?? '' },
       address: { en: row?.addressEn ?? '', dv: row?.addressDv ?? '' },
       email: row?.email ?? '',
+      phone: row?.phone ?? '',
+      hotline: row?.hotline ?? '',
       hours: { en: row?.hoursEn ?? '', dv: row?.hoursDv ?? '' },
       footerBlurb: { en: row?.footerBlurbEn ?? '', dv: row?.footerBlurbDv ?? '' },
       logo:

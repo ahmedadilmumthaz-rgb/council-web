@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Menu, X, Landmark, Languages, ExternalLink, ChevronDown, Facebook, Youtube, Instagram, Linkedin, Twitter, Globe } from 'lucide-react';
+import { Menu, X, Landmark, Languages, ExternalLink, ChevronDown, Facebook, Youtube, Instagram, Linkedin, Twitter, Globe, Phone } from 'lucide-react';
 import { layoutNav } from '../lib/nav';
 import { navigate, navigateHref, type Route } from '../lib/router';
 import { useLang } from '../lib/i18n';
@@ -82,6 +82,8 @@ export function AppShell({
   const hours = textOr(t('topbar.hours'), pick(branding.hours.en, branding.hours.dv));
   const address = textOr(t('footer.address'), pick(branding.address.en, branding.address.dv));
   const email = (branding.email || '').trim() || 'registry@opi.gov.example';
+  const phone = (branding.phone || '').trim();
+  const hotline = (branding.hotline || '').trim();
   const footerBlurb = textOr(t('footer.blurb'), pick(branding.footerBlurb.en, branding.footerBlurb.dv));
   const enabledSocial = socialLinks.filter((link) => link.isEnabled).sort((a, b) => a.sortOrder - b.sortOrder);
 
@@ -327,9 +329,37 @@ export function AppShell({
               </p>
               <ul className="mt-3 space-y-2 text-primary-200">
                 <li>{address}</li>
-                <li dir="ltr">{email}</li>
+                <li>
+                  <span dir="ltr">{email}</span>
+                </li>
+                {phone && (
+                  <li className="flex flex-wrap items-center gap-1.5">
+                    <Phone size={13} className="shrink-0 opacity-70" />
+                    <a
+                      href={`tel:${phone.replace(/[^\d+]/g, '')}`}
+                      className="font-medium text-primary-100 transition-colors hover:text-white"
+                      aria-label={t('footer.phone')}
+                    >
+                      <span dir="ltr">{phone}</span>
+                    </a>
+                  </li>
+                )}
                 <li>{hours}</li>
               </ul>
+              {hotline && (
+                <div className="mt-3 w-fit rounded-xl bg-white/10 px-3.5 py-2.5 ring-1 ring-white/10">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-primary-300">
+                    {t('footer.hotline')}
+                  </p>
+                  <a
+                    href={`tel:${hotline.replace(/[^\d+]/g, '')}`}
+                    className="mt-0.5 inline-flex items-center gap-2 font-display text-lg font-bold leading-tight text-white transition-colors hover:text-accent-200"
+                  >
+                    <Phone size={17} className="shrink-0 text-accent-300" />
+                    <span dir="ltr">{hotline}</span>
+                  </a>
+                </div>
+              )}
             </div>
             <div className="text-sm">
               <p className="font-display font-semibold uppercase tracking-wide text-white">

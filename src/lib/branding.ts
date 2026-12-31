@@ -6,6 +6,8 @@ export const defaultBranding: SiteBranding = {
   officeName: { en: '', dv: '' },
   address: { en: '', dv: '' },
   email: '',
+  phone: '',
+  hotline: '',
   hours: { en: '', dv: '' },
   footerBlurb: { en: '', dv: '' },
   logo: null,

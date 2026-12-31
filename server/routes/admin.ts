@@ -1034,6 +1034,8 @@ function brandingData(body: Body) {
     addressEn: optText(body.addressEn, 'Address (English)'),
     addressDv: optText(body.addressDv, 'Address (Dhivehi)'),
     email: optEmail(body.email),
+    phone: optText(body.phone, 'Contact number', 80),
+    hotline: optText(body.hotline, 'Hotline', 80),
     hoursEn: optText(body.hoursEn, 'Hours (English)'),
     hoursDv: optText(body.hoursDv, 'Hours (Dhivehi)'),
     footerBlurbEn: optText(body.footerBlurbEn, 'Footer text (English)', 500),

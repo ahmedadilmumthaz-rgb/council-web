@@ -131,6 +131,8 @@ model SiteSetting {
   addressDv         String?  @map("address_dv")
   addressEn         String?  @map("address_en")
   email             String?
+  phone             String?
+  hotline           String?
   hoursDv           String?  @map("hours_dv")
   hoursEn           String?  @map("hours_en")
   logoFile          String?  @map("logo_file")

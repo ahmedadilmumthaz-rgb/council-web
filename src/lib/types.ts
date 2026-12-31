@@ -172,6 +172,8 @@ export interface SiteBranding {
   officeName: BilingualText;
   address: BilingualText;
   email: string;
+  phone: string;
+  hotline: string;
   hours: BilingualText;
   footerBlurb: BilingualText;
   logo: SiteLogo | null;
