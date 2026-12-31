@@ -2,6 +2,11 @@
 
 Date: 2026-12-29
 
+> **Upgrade note (2026-12-31):** the current suite has 16 tests, including
+> position groups/post slots and establishment totals; see the Verification
+> section of `ORGANISATION_MODULE_V3.md` for the latest results and local
+> official-structure validation.
+
 ## 1. Automated checks
 
 Run from the project root after implementing the module:

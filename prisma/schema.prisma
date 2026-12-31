@@ -1048,14 +1048,47 @@ model OrganisationUnit {
   parent        OrganisationUnit? @relation("OrganisationUnitHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
   children      OrganisationUnit[] @relation("OrganisationUnitHierarchy")
   positions     OrganisationPosition[]
+  groups        OrganisationPositionGroup[]
 
   @@index([parentId, sortOrder])
   @@map("organisation_units")
 }
 
+model OrganisationPositionGroup {
+  id                    String    @id @default(uuid()) @db.Uuid
+  unitId                String    @map("unit_id") @db.Uuid
+  code                  String?   @unique
+  titleEn               String    @map("title_en")
+  titleDv               String    @map("title_dv")
+  descriptionEn         String    @default("") @map("description_en")
+  descriptionDv         String    @default("") @map("description_dv")
+  category              String    @default("officer")
+  isLeadership          Boolean   @default(false) @map("is_leadership")
+  countsInEstablishment Boolean   @default(true) @map("counts_in_establishment")
+  gradeRange            String    @default("") @map("grade_range")
+  employmentType        String    @default("permanent") @map("employment_type")
+  reportsToGroupId      String?   @map("reports_to_group_id") @db.Uuid
+  effectiveFrom         DateTime? @map("effective_from") @db.Date
+  effectiveTo           DateTime? @map("effective_to") @db.Date
+  sortOrder             Int       @default(0) @map("sort_order")
+  isActive              Boolean   @default(true) @map("is_active")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  unit                  OrganisationUnit @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  reportsTo             OrganisationPositionGroup? @relation("OrganisationPositionGroupReportsTo", fields: [reportsToGroupId], references: [id], onDelete: Restrict)
+  reports               OrganisationPositionGroup[] @relation("OrganisationPositionGroupReportsTo")
+  slots                 OrganisationPosition[]
+
+  @@index([unitId, sortOrder])
+  @@index([reportsToGroupId])
+  @@map("organisation_position_groups")
+}
+
 model OrganisationPosition {
   id                  String    @id @default(uuid()) @db.Uuid
   unitId              String    @map("unit_id") @db.Uuid
+  groupId             String    @map("group_id") @db.Uuid
+  postNumber          Int       @default(1) @map("post_number")
   code                String?   @unique
   titleEn             String    @map("title_en")
   titleDv             String    @map("title_dv")
@@ -1063,16 +1096,22 @@ model OrganisationPosition {
   descriptionDv       String    @default("") @map("description_dv")
   category            String    @default("officer")
   isLeadership        Boolean   @default(false) @map("is_leadership")
+  grade               String    @default("")
+  employmentType      String    @default("") @map("employment_type")
   reportsToPositionId String?   @map("reports_to_position_id") @db.Uuid
+  effectiveFrom       DateTime? @map("effective_from") @db.Date
+  effectiveTo         DateTime? @map("effective_to") @db.Date
   sortOrder           Int       @default(0) @map("sort_order")
   isActive            Boolean   @default(true) @map("is_active")
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   unit                OrganisationUnit @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  group               OrganisationPositionGroup @relation(fields: [groupId], references: [id], onDelete: Restrict)
   reportsTo           OrganisationPosition? @relation("OrganisationPositionReportsTo", fields: [reportsToPositionId], references: [id], onDelete: Restrict)
   reports             OrganisationPosition[] @relation("OrganisationPositionReportsTo")
   assignments         PositionAssignment[]
 
+  @@unique([groupId, postNumber])
   @@index([unitId, sortOrder])
   @@index([reportsToPositionId])
   @@map("organisation_positions")

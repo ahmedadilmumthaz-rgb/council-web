@@ -114,6 +114,7 @@ async function main() {
     }
 
     const positionByLegacyId = new Map<string, string>();
+    const groupByLegacyId = new Map<string, string>();
     const holderByLegacyId = new Map<string, { personId: string; startDate: Date }>();
     let createdPeople = 0;
     let index = 0;
@@ -138,9 +139,28 @@ async function main() {
 
       const unitKey = classifyUnit(node.roleEn || node.nameEn, node.roleDv || node.nameDv);
       const { category, isLeadership } = classifyCategory(titleEn);
+      const group = await tx.organisationPositionGroup.create({
+        data: {
+          unitId: units.get(unitKey) as string,
+          code: `GRP-LEGACY-${String(index).padStart(3, '0')}`,
+          titleEn,
+          titleDv,
+          descriptionEn: '',
+          descriptionDv: '',
+          category,
+          isLeadership,
+          countsInEstablishment: true,
+          gradeRange: '',
+          employmentType: 'permanent',
+          sortOrder: node.sortOrder,
+          isActive: true,
+        },
+      });
       const position = await tx.organisationPosition.create({
         data: {
           unitId: units.get(unitKey) as string,
+          groupId: group.id,
+          postNumber: 1,
           code: `LEGACY-${String(index).padStart(3, '0')}`,
           titleEn,
           titleDv,
@@ -148,11 +168,14 @@ async function main() {
           descriptionDv: '',
           category,
           isLeadership,
+          grade: '',
+          employmentType: 'permanent',
           sortOrder: node.sortOrder,
           isActive: true,
         },
       });
       positionByLegacyId.set(node.id, position.id);
+      groupByLegacyId.set(node.id, group.id);
       holderByLegacyId.set(node.id, {
         personId: person.id,
         startDate: startByPerson.get(person.id) ?? MIGRATION_DATE,
@@ -165,10 +188,16 @@ async function main() {
       if (!node.parentId) continue;
       const positionId = positionByLegacyId.get(node.id);
       const parentPositionId = positionByLegacyId.get(node.parentId);
-      if (!positionId || !parentPositionId || positionId === parentPositionId) continue;
+      const groupId = groupByLegacyId.get(node.id);
+      const parentGroupId = groupByLegacyId.get(node.parentId);
+      if (!positionId || !parentPositionId || !groupId || !parentGroupId || positionId === parentPositionId) continue;
       await tx.organisationPosition.update({
         where: { id: positionId },
         data: { reportsToPositionId: parentPositionId },
+      });
+      await tx.organisationPositionGroup.update({
+        where: { id: groupId },
+        data: { reportsToGroupId: parentGroupId },
       });
       linked += 1;
     }

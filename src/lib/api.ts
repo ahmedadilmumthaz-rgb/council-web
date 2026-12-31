@@ -16,11 +16,14 @@ import type {
   LegacyOrgUnitInput,
   OrgAssignmentInput,
   OrgChartData,
+  OrgGroupInput,
+  OrgGroupRecord,
   OrgOverview,
   OrgPositionInput,
   OrgPositionRecord,
   OrgPreviewSnapshot,
   OrgReviewItem,
+  OrgSlotInput,
   OrgUnitRecord,
   OrgVersionDetail,
   OrgVersionSummary,
@@ -378,6 +381,19 @@ export const adminApi = {
     updateUnit: (id: string, input: OrgUnitInput) =>
       request<OrgUnitRecord>(`/api/admin/organisation/units/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
     removeUnit: (id: string) => request<void>(`/api/admin/organisation/units/${id}`, { method: 'DELETE' }),
+    createGroup: (input: OrgGroupInput) =>
+      request<OrgGroupRecord>('/api/admin/organisation/groups', { method: 'POST', body: JSON.stringify(input) }),
+    updateGroup: (id: string, input: OrgGroupInput) =>
+      request<OrgGroupRecord>(`/api/admin/organisation/groups/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+    removeGroup: (id: string) => request<void>(`/api/admin/organisation/groups/${id}`, { method: 'DELETE' }),
+    addSlot: (groupId: string, input: Partial<OrgSlotInput> = {}) =>
+      request<OrgPositionRecord>(`/api/admin/organisation/groups/${groupId}/slots`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateSlot: (id: string, input: OrgSlotInput) =>
+      request<OrgPositionRecord>(`/api/admin/organisation/slots/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+    removeSlot: (id: string) => request<void>(`/api/admin/organisation/slots/${id}`, { method: 'DELETE' }),
     createPosition: (input: OrgPositionInput) =>
       request<OrgPositionRecord>('/api/admin/organisation/positions', { method: 'POST', body: JSON.stringify(input) }),
     updatePosition: (id: string, input: OrgPositionInput) =>

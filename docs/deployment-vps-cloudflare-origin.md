@@ -433,9 +433,22 @@ idempotent; it does nothing if the new organisation module already has data):
 ```bash
 cd /srv/gazette
 sudo -u gazette npm run db:migrate-organisation
-``` The old site has no start dates for
-members or dates for the gallery and documents — the earliest council sitting
-date is used instead; check those dates in the admin afterwards.
+```
+
+After `npx prisma migrate deploy` has applied `20261231120000_organisation_position_groups`
+(which preserves existing positions as one-slot position groups), load the
+endorsed Nellaidhoo Council structure from the reviewed configuration:
+
+```bash
+sudo -u gazette npm run db:configure-organisation            # dry run: review the plan
+sudo -u gazette npm run db:configure-organisation -- --apply # creates working records only
+```
+
+Existing active organisation records are deactivated (not deleted) and kept
+with their assignment history. Review the working structure and Preview in the
+CMS, then save a draft, submit it and approve/publish it. The old site has no
+start dates for members or dates for the gallery and documents — the earliest
+council sitting date is used instead; check those dates in the admin afterwards.
 
 **Cutover:** edit the Cloudflare DNS records so `nellaidhoo.gov.mv` (and `www`)
 point at the VPS (they already do if you created them in step 1), then lower the

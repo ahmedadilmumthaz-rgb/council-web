@@ -2,6 +2,12 @@
 
 Date: 2026-12-29
 
+> **Upgrade note (2026-12-31):** the module now uses position groups with
+> individual post slots (grades, employment types, effective dates and approved
+> quantities). See `ORGANISATION_MODULE_V3.md` for the current data model and
+> the endorsed Nellaidhoo Council structure configuration. This document
+> remains as the original module architecture reference.
+
 ## 1. Principles
 
 - **Additive only:** existing tables (`org_units`, `people`, `appointments`,

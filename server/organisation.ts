@@ -4,20 +4,34 @@ import { mediaUrl } from './media';
 import { ApiError } from './validation';
 import type {
   OrganisationPosition,
+  OrganisationPositionGroup,
   OrganisationUnit,
   OrganisationVersion,
   Person,
   PositionAssignment,
 } from './generated/prisma/client';
 
-export const ORG_UNIT_KINDS = ['secretariat', 'department', 'office', 'committee', 'other'] as const;
-export const ORG_POSITION_CATEGORIES = ['leadership', 'management', 'officer', 'support'] as const;
-export const ASSIGNMENT_TYPES = ['permanent', 'acting', 'interim'] as const;
+export const ORG_UNIT_KINDS = [
+  'root',
+  'governance',
+  'committee',
+  'secretariat',
+  'corporate',
+  'section',
+  'unit',
+  'department',
+  'office',
+  'other',
+] as const;
+
+export const ORG_POSITION_CATEGORIES = ['governance', 'leadership', 'management', 'officer', 'support'] as const;
+
+export const ORG_EMPLOYMENT_TYPES = ['permanent', 'contract', 'wage', 'elected', 'appointed', 'volunteer', 'other'] as const;
+
+export const ASSIGNMENT_TYPES = ['permanent', 'acting', 'interim', 'elected', 'appointed'] as const;
 
 export const DEFAULT_ORG_TITLE_EN = 'Organisation structure';
 
-// The public-safe snapshot stored on a published version. No email, phone,
-// biography or internal note ever enters this object.
 export interface SnapshotHolder {
   personId: string;
   nameEn: string;
@@ -39,7 +53,7 @@ export interface SnapshotUnit {
   sortOrder: number;
 }
 
-export interface SnapshotPosition {
+export interface SnapshotGroup {
   id: string;
   unitId: string;
   code: string | null;
@@ -49,39 +63,201 @@ export interface SnapshotPosition {
   descriptionDv: string;
   category: string;
   isLeadership: boolean;
+  countsInEstablishment: boolean;
+  gradeRange: string;
+  employmentType: string;
+  reportsToGroupId: string | null;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
+  sortOrder: number;
+  approvedQuantity: number;
+  occupiedQuantity: number;
+  vacantQuantity: number;
+}
+
+export interface SnapshotPosition {
+  id: string;
+  groupId: string;
+  unitId: string;
+  code: string | null;
+  postNumber: number;
+  titleEn: string;
+  titleDv: string;
+  descriptionEn: string;
+  descriptionDv: string;
+  category: string;
+  isLeadership: boolean;
+  grade: string;
+  employmentType: string;
   reportsToPositionId: string | null;
+  reportsToGroupId: string | null;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
   sortOrder: number;
   vacant: boolean;
   holder: SnapshotHolder | null;
 }
 
+export interface SnapshotUnitStat {
+  unitId: string;
+  nameEn: string;
+  nameDv: string;
+  approved: number;
+  occupied: number;
+  vacant: number;
+}
+
+export interface SnapshotStats {
+  units: number;
+  positions: number;
+  filled: number;
+  vacant: number;
+  groups: number;
+  approvedPosts: number;
+  occupiedPosts: number;
+  vacantPosts: number;
+  vacancyRate: number;
+  leadershipPosts: number;
+  leadershipOccupied: number;
+  leadershipVacant: number;
+  byUnit: SnapshotUnitStat[];
+  byGrade: { grade: string; count: number }[];
+  byEmploymentType: { employmentType: string; count: number }[];
+}
+
 export interface OrganisationSnapshot {
-  schema: 1;
+  schema: 2;
   fingerprint: string;
   generatedAt: string;
   titleEn: string;
   titleDv: string;
   units: SnapshotUnit[];
+  groups: SnapshotGroup[];
   positions: SnapshotPosition[];
-  stats: { units: number; positions: number; filled: number; vacant: number };
+  stats: SnapshotStats;
 }
 
-export function snapshotStats(units: SnapshotUnit[], positions: SnapshotPosition[]) {
-  const filled = positions.filter((position) => position.holder !== null).length;
-  return { units: units.length, positions: positions.length, filled, vacant: positions.length - filled };
+export function emptyStats(units: SnapshotUnit[] = [], groups: SnapshotGroup[] = [], positions: SnapshotPosition[] = []): SnapshotStats {
+  return snapshotStats(units, groups, positions);
+}
+
+export function snapshotStats(units: SnapshotUnit[], groups: SnapshotGroup[], positions: SnapshotPosition[]): SnapshotStats {
+  const groupById = new Map(groups.map((group) => [group.id, group]));
+  let approvedPosts = 0;
+  let occupiedPosts = 0;
+  let leadershipPosts = 0;
+  let leadershipOccupied = 0;
+  const unitTotals = new Map<string, SnapshotUnitStat>();
+  const gradeTotals = new Map<string, number>();
+  const employmentTotals = new Map<string, number>();
+  let allOccupied = 0;
+
+  for (const position of positions) {
+    const group = groupById.get(position.groupId);
+    const counts = group?.countsInEstablishment !== false;
+    const occupied = position.holder !== null;
+    if (occupied) allOccupied += 1;
+
+    if (!counts) {
+      leadershipPosts += 1;
+      if (occupied) leadershipOccupied += 1;
+      continue;
+    }
+
+    approvedPosts += 1;
+    if (occupied) occupiedPosts += 1;
+
+    let unit = unitTotals.get(position.unitId);
+    if (!unit) {
+      const source = units.find((item) => item.id === position.unitId);
+      unit = {
+        unitId: position.unitId,
+        nameEn: source?.nameEn ?? '',
+        nameDv: source?.nameDv ?? '',
+        approved: 0,
+        occupied: 0,
+        vacant: 0,
+      };
+      unitTotals.set(position.unitId, unit);
+    }
+    unit.approved += 1;
+    if (occupied) unit.occupied += 1;
+
+    const grade = (position.grade || group?.gradeRange || 'Unspecified').trim() || 'Unspecified';
+    gradeTotals.set(grade, (gradeTotals.get(grade) ?? 0) + 1);
+    const employmentType = (position.employmentType || group?.employmentType || 'other').trim() || 'other';
+    employmentTotals.set(employmentType, (employmentTotals.get(employmentType) ?? 0) + 1);
+  }
+
+  const vacantPosts = approvedPosts - occupiedPosts;
+  const leadershipVacant = leadershipPosts - leadershipOccupied;
+  for (const unit of unitTotals.values()) unit.vacant = unit.approved - unit.occupied;
+
+  const unitSort = new Map(units.map((unit, index) => [unit.id, index]));
+  return {
+    units: units.length,
+    positions: positions.length,
+    filled: allOccupied,
+    vacant: positions.length - allOccupied,
+    groups: groups.length,
+    approvedPosts,
+    occupiedPosts,
+    vacantPosts,
+    vacancyRate: approvedPosts > 0 ? Math.round((vacantPosts / approvedPosts) * 1000) / 10 : 0,
+    leadershipPosts,
+    leadershipOccupied,
+    leadershipVacant,
+    byUnit: [...unitTotals.values()].sort(
+      (a, b) => (unitSort.get(a.unitId) ?? 0) - (unitSort.get(b.unitId) ?? 0) || a.nameEn.localeCompare(b.nameEn)
+    ),
+    byGrade: [...gradeTotals.entries()]
+      .map(([grade, count]) => ({ grade, count }))
+      .sort((a, b) => b.count - a.count || a.grade.localeCompare(b.grade)),
+    byEmploymentType: [...employmentTotals.entries()]
+      .map(([employmentType, count]) => ({ employmentType, count }))
+      .sort((a, b) => b.count - a.count || a.employmentType.localeCompare(b.employmentType)),
+  };
+}
+
+function isoOrNull(value: Date | null | undefined): string | null {
+  return value ? value.toISOString().slice(0, 10) : null;
+}
+
+function applyGroupTotals(groups: SnapshotGroup[], positions: SnapshotPosition[]): SnapshotGroup[] {
+  const totals = new Map<string, { approved: number; occupied: number }>();
+  for (const position of positions) {
+    const entry = totals.get(position.groupId) ?? { approved: 0, occupied: 0 };
+    entry.approved += 1;
+    if (position.holder) entry.occupied += 1;
+    totals.set(position.groupId, entry);
+  }
+  return groups.map((group) => {
+    const entry = totals.get(group.id) ?? { approved: 0, occupied: 0 };
+    return {
+      ...group,
+      approvedQuantity: entry.approved,
+      occupiedQuantity: entry.occupied,
+      vacantQuantity: entry.approved - entry.occupied,
+    };
+  });
 }
 
 /** Builds the current working structure as a public-safe snapshot. */
 export async function buildWorkingSnapshot(meta: { titleEn?: string; titleDv?: string } = {}): Promise<OrganisationSnapshot> {
-  const [unitRows, positionRows] = await Promise.all([
+  const [unitRows, groupRows, positionRows] = await Promise.all([
     prisma.organisationUnit.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    }),
+    prisma.organisationPositionGroup.findMany({
       where: { isActive: true },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     }),
     prisma.organisationPosition.findMany({
       where: { isActive: true },
-      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      orderBy: [{ sortOrder: 'asc' }, { postNumber: 'asc' }, { createdAt: 'asc' }],
       include: {
+        group: true,
         assignments: {
           where: { isCurrent: true },
           take: 1,
@@ -92,8 +268,12 @@ export async function buildWorkingSnapshot(meta: { titleEn?: string; titleDv?: s
   ]);
 
   const activeUnitIds = new Set(unitRows.map((unit) => unit.id));
-  const activePositions = positionRows.filter((position) => activeUnitIds.has(position.unitId));
-  const activePositionIds = new Set(activePositions.map((position) => position.id));
+  const activeGroups = groupRows.filter((group) => activeUnitIds.has(group.unitId));
+  const activeGroupIds = new Set(activeGroups.map((group) => group.id));
+  const activePositions = positionRows.filter(
+    (position) => activeUnitIds.has(position.unitId) && activeGroupIds.has(position.groupId) && position.group.isActive
+  );
+  const groupById = new Map(activeGroups.map((group) => [group.id, group]));
 
   const units: SnapshotUnit[] = unitRows.map((unit) => ({
     id: unit.id,
@@ -107,7 +287,38 @@ export async function buildWorkingSnapshot(meta: { titleEn?: string; titleDv?: s
     sortOrder: unit.sortOrder,
   }));
 
+  const firstSlotByGroup = new Map<string, string>();
+  for (const position of activePositions) {
+    if (!firstSlotByGroup.has(position.groupId)) firstSlotByGroup.set(position.groupId, position.id);
+  }
+
+  const groups: SnapshotGroup[] = activeGroups.map((group) => {
+    const parent = group.reportsToGroupId ? groupById.get(group.reportsToGroupId) : undefined;
+    return {
+      id: group.id,
+      unitId: group.unitId,
+      code: group.code,
+      titleEn: group.titleEn,
+      titleDv: group.titleDv,
+      descriptionEn: group.descriptionEn,
+      descriptionDv: group.descriptionDv,
+      category: group.category,
+      isLeadership: group.isLeadership,
+      countsInEstablishment: group.countsInEstablishment,
+      gradeRange: group.gradeRange,
+      employmentType: group.employmentType,
+      reportsToGroupId: parent ? parent.id : null,
+      effectiveFrom: isoOrNull(group.effectiveFrom),
+      effectiveTo: isoOrNull(group.effectiveTo),
+      sortOrder: group.sortOrder,
+      approvedQuantity: 0,
+      occupiedQuantity: 0,
+      vacantQuantity: 0,
+    };
+  });
+
   const positions: SnapshotPosition[] = activePositions.map((position) => {
+    const group = position.group;
     const current = position.assignments[0];
     const holder: SnapshotHolder | null = current
       ? {
@@ -119,56 +330,143 @@ export async function buildWorkingSnapshot(meta: { titleEn?: string; titleDv?: s
           startDate: current.startDate.toISOString().slice(0, 10),
         }
       : null;
+    const reportsToGroupId = group.reportsToGroupId && groupById.has(group.reportsToGroupId) ? group.reportsToGroupId : null;
     return {
       id: position.id,
+      groupId: position.groupId,
       unitId: position.unitId,
       code: position.code,
-      titleEn: position.titleEn,
-      titleDv: position.titleDv,
-      descriptionEn: position.descriptionEn,
-      descriptionDv: position.descriptionDv,
-      category: position.category,
-      isLeadership: position.isLeadership,
-      reportsToPositionId:
-        position.reportsToPositionId && activePositionIds.has(position.reportsToPositionId)
-          ? position.reportsToPositionId
-          : null,
+      postNumber: position.postNumber,
+      titleEn: group.titleEn,
+      titleDv: group.titleDv,
+      descriptionEn: group.descriptionEn,
+      descriptionDv: group.descriptionDv,
+      category: group.category,
+      isLeadership: group.isLeadership,
+      grade: position.grade,
+      employmentType: position.employmentType || group.employmentType,
+      reportsToPositionId: reportsToGroupId ? firstSlotByGroup.get(reportsToGroupId) ?? null : null,
+      reportsToGroupId,
+      effectiveFrom: isoOrNull(position.effectiveFrom) ?? isoOrNull(group.effectiveFrom),
+      effectiveTo: isoOrNull(position.effectiveTo) ?? isoOrNull(group.effectiveTo),
       sortOrder: position.sortOrder,
       vacant: holder === null,
       holder,
     };
   });
 
+  const withTotals = applyGroupTotals(groups, positions);
   const fingerprint = createHash('sha256')
-    .update(JSON.stringify({ units, positions }))
+    .update(JSON.stringify({ units, groups: withTotals, positions }))
     .digest('hex');
 
   return {
-    schema: 1,
+    schema: 2,
     fingerprint,
     generatedAt: new Date().toISOString(),
     titleEn: meta.titleEn ?? DEFAULT_ORG_TITLE_EN,
     titleDv: meta.titleDv ?? '',
     units,
+    groups: withTotals,
     positions,
-    stats: snapshotStats(units, positions),
+    stats: snapshotStats(units, withTotals, positions),
   };
 }
 
 /** Reads a stored snapshot safely (older/partial JSON falls back to an empty one). */
 export function readStoredSnapshot(row: Pick<OrganisationVersion, 'snapshot' | 'titleEn' | 'titleDv'>): OrganisationSnapshot {
-  const raw = row.snapshot as Partial<OrganisationSnapshot> | null;
-  const units = Array.isArray(raw?.units) ? raw.units : [];
-  const positions = Array.isArray(raw?.positions) ? raw.positions : [];
+  const raw = row.snapshot as Record<string, unknown> | null;
+  const units = Array.isArray(raw?.units) ? (raw.units as SnapshotUnit[]) : [];
+  const rawPositions = Array.isArray(raw?.positions) ? (raw.positions as Partial<SnapshotPosition>[]) : [];
+  const rawGroups = Array.isArray(raw?.groups) ? (raw.groups as Partial<SnapshotGroup>[]) : null;
+
+  let groups: SnapshotGroup[];
+  if (rawGroups) {
+    groups = rawGroups.map((group) => ({
+      id: String(group.id ?? ''),
+      unitId: String(group.unitId ?? ''),
+      code: group.code ?? null,
+      titleEn: group.titleEn ?? '',
+      titleDv: group.titleDv ?? '',
+      descriptionEn: group.descriptionEn ?? '',
+      descriptionDv: group.descriptionDv ?? '',
+      category: group.category ?? 'officer',
+      isLeadership: Boolean(group.isLeadership),
+      countsInEstablishment: group.countsInEstablishment !== false,
+      gradeRange: group.gradeRange ?? '',
+      employmentType: group.employmentType ?? 'permanent',
+      reportsToGroupId: group.reportsToGroupId ?? null,
+      effectiveFrom: group.effectiveFrom ?? null,
+      effectiveTo: group.effectiveTo ?? null,
+      sortOrder: group.sortOrder ?? 0,
+      approvedQuantity: group.approvedQuantity ?? 0,
+      occupiedQuantity: group.occupiedQuantity ?? 0,
+      vacantQuantity: group.vacantQuantity ?? 0,
+    }));
+  } else {
+    // Schema 1 snapshots stored each position directly; expose each as a
+    // one-slot position group so the current chart can still render them.
+    groups = rawPositions.map((position) => ({
+      id: String(position.id ?? ''),
+      unitId: String(position.unitId ?? ''),
+      code: position.code ?? null,
+      titleEn: position.titleEn ?? '',
+      titleDv: position.titleDv ?? '',
+      descriptionEn: position.descriptionEn ?? '',
+      descriptionDv: position.descriptionDv ?? '',
+      category: position.category ?? 'officer',
+      isLeadership: Boolean(position.isLeadership),
+      countsInEstablishment: true,
+      gradeRange: '',
+      employmentType: 'permanent',
+      reportsToGroupId: position.reportsToPositionId ?? null,
+      effectiveFrom: null,
+      effectiveTo: null,
+      sortOrder: position.sortOrder ?? 0,
+      approvedQuantity: 0,
+      occupiedQuantity: 0,
+      vacantQuantity: 0,
+    }));
+  }
+
+  const positions: SnapshotPosition[] = rawPositions.map((position) => ({
+    id: String(position.id ?? ''),
+    groupId: String(position.groupId ?? position.id ?? ''),
+    unitId: String(position.unitId ?? ''),
+    code: position.code ?? null,
+    postNumber: position.postNumber ?? 1,
+    titleEn: position.titleEn ?? '',
+    titleDv: position.titleDv ?? '',
+    descriptionEn: position.descriptionEn ?? '',
+    descriptionDv: position.descriptionDv ?? '',
+    category: position.category ?? 'officer',
+    isLeadership: Boolean(position.isLeadership),
+    grade: position.grade ?? '',
+    employmentType: position.employmentType ?? '',
+    reportsToPositionId: position.reportsToPositionId ?? null,
+    reportsToGroupId: position.reportsToGroupId ?? position.reportsToPositionId ?? null,
+    effectiveFrom: position.effectiveFrom ?? null,
+    effectiveTo: position.effectiveTo ?? null,
+    sortOrder: position.sortOrder ?? 0,
+    vacant: position.vacant ?? (position.holder === null || position.holder === undefined),
+    holder: position.holder ?? null,
+  }));
+
+  const withTotals = applyGroupTotals(groups, positions);
+  const stats = snapshotStats(units, withTotals, positions);
+
   return {
-    schema: 1,
+    schema: 2,
     fingerprint: typeof raw?.fingerprint === 'string' ? raw.fingerprint : '',
     generatedAt: typeof raw?.generatedAt === 'string' ? raw.generatedAt : '',
-    titleEn: (raw?.titleEn ?? row.titleEn) || '',
-    titleDv: (raw?.titleDv ?? row.titleDv) || '',
+    titleEn: (raw?.titleEn as string | undefined) ?? row.titleEn ?? '',
+    titleDv: (raw?.titleDv as string | undefined) ?? row.titleDv ?? '',
     units,
+    groups: withTotals,
     positions,
-    stats: raw?.stats ?? snapshotStats(units, positions),
+    // Recompute from the snapshot contents so every reader gets the same
+    // establishment totals even for older stored versions.
+    stats,
   };
 }
 
@@ -183,6 +481,7 @@ export async function latestPublishedVersion() {
 export async function publicStructurePayload() {
   const version = await latestPublishedVersion();
   if (!version) {
+    const stats = snapshotStats([], [], []);
     return {
       versionNumber: 0,
       versionId: null,
@@ -193,8 +492,9 @@ export async function publicStructurePayload() {
       generatedAt: null,
       fingerprint: '',
       units: [] as SnapshotUnit[],
+      groups: [] as SnapshotGroup[],
       positions: [] as SnapshotPosition[],
-      stats: { units: 0, positions: 0, filled: 0, vacant: 0 },
+      stats,
     };
   }
   const snapshot = readStoredSnapshot(version);
@@ -208,6 +508,7 @@ export async function publicStructurePayload() {
     generatedAt: snapshot.generatedAt || null,
     fingerprint: snapshot.fingerprint,
     units: snapshot.units,
+    groups: snapshot.groups,
     positions: snapshot.positions,
     stats: snapshot.stats,
   };
@@ -249,10 +550,15 @@ export function organisationUnitDto(row: OrganisationUnit) {
   };
 }
 
-export function organisationPositionDto(
-  row: OrganisationPosition & { unit?: OrganisationUnit | null; assignments?: AssignmentWithPerson[] }
+export type GroupWithRelations = OrganisationPositionGroup & {
+  unit?: OrganisationUnit | null;
+  reportsTo?: OrganisationPositionGroup | null;
+};
+
+export function organisationGroupDto(
+  row: GroupWithRelations,
+  counts: { approved: number; occupied: number; vacant: number } = { approved: 0, occupied: 0, vacant: 0 }
 ) {
-  const assignments = (row.assignments ?? []).map(positionAssignmentDto);
   return {
     id: row.id,
     unitId: row.unitId,
@@ -265,9 +571,56 @@ export function organisationPositionDto(
     descriptionDv: row.descriptionDv,
     category: row.category,
     isLeadership: row.isLeadership,
-    reportsToPositionId: row.reportsToPositionId,
+    countsInEstablishment: row.countsInEstablishment,
+    gradeRange: row.gradeRange,
+    employmentType: row.employmentType,
+    reportsToGroupId: row.reportsToGroupId,
+    reportsToGroupTitleEn: row.reportsTo?.titleEn ?? '',
+    reportsToGroupTitleDv: row.reportsTo?.titleDv ?? '',
+    effectiveFrom: isoOrNull(row.effectiveFrom),
+    effectiveTo: isoOrNull(row.effectiveTo),
     sortOrder: row.sortOrder,
     isActive: row.isActive,
+    approvedQuantity: counts.approved,
+    occupiedQuantity: counts.occupied,
+    vacantQuantity: counts.vacant,
+  };
+}
+
+export type PositionWithRelations = OrganisationPosition & {
+  unit?: OrganisationUnit | null;
+  group?: GroupWithRelations | null;
+  assignments?: AssignmentWithPerson[];
+};
+
+export function organisationPositionDto(row: PositionWithRelations) {
+  const assignments = (row.assignments ?? []).map(positionAssignmentDto);
+  const group = row.group ?? null;
+  return {
+    id: row.id,
+    groupId: row.groupId,
+    groupTitleEn: group?.titleEn ?? row.titleEn,
+    groupTitleDv: group?.titleDv ?? row.titleDv,
+    unitId: row.unitId,
+    unitNameEn: row.unit?.nameEn ?? group?.unit?.nameEn ?? '',
+    unitNameDv: row.unit?.nameDv ?? group?.unit?.nameDv ?? '',
+    code: row.code,
+    postNumber: row.postNumber,
+    titleEn: group?.titleEn ?? row.titleEn,
+    titleDv: group?.titleDv ?? row.titleDv,
+    descriptionEn: group?.descriptionEn ?? row.descriptionEn,
+    descriptionDv: group?.descriptionDv ?? row.descriptionDv,
+    category: group?.category ?? row.category,
+    isLeadership: group?.isLeadership ?? row.isLeadership,
+    grade: row.grade,
+    employmentType: row.employmentType || group?.employmentType || 'permanent',
+    reportsToPositionId: row.reportsToPositionId,
+    reportsToGroupId: group?.reportsToGroupId ?? null,
+    effectiveFrom: isoOrNull(row.effectiveFrom),
+    effectiveTo: isoOrNull(row.effectiveTo),
+    sortOrder: row.sortOrder,
+    isActive: row.isActive,
+    countsInEstablishment: group?.countsInEstablishment ?? true,
     currentAssignment: assignments.find((assignment) => assignment.isCurrent) ?? null,
     assignments,
   };
@@ -303,17 +656,10 @@ export function organisationVersionSnapshotDto(row: OrganisationVersion) {
   return { ...organisationVersionSummaryDto(row), snapshot: readStoredSnapshot(row) };
 }
 
-/** Active positions and how many are filled/vacant. */
+/** Active establishment statistics for the working structure. */
 export async function workingStats() {
-  const [units, positions] = await Promise.all([
-    prisma.organisationUnit.count({ where: { isActive: true } }),
-    prisma.organisationPosition.findMany({
-      where: { isActive: true },
-      select: { id: true, _count: { select: { assignments: { where: { isCurrent: true } } } } },
-    }),
-  ]);
-  const filled = positions.filter((position) => position._count.assignments > 0).length;
-  return { units, positions: positions.length, filled, vacant: positions.length - filled };
+  const snapshot = await buildWorkingSnapshot();
+  return snapshot.stats;
 }
 
 export async function hasUnpublishedChanges(): Promise<boolean> {
@@ -342,21 +688,21 @@ export async function assertUnitParentValid(parentId: string | null, id?: string
   }
 }
 
-/** Throws if `positionId` reporting to `reportsToId` would create a loop. */
-export async function assertReportsToValid(reportsToId: string | null, positionId?: string): Promise<void> {
+/** Throws if reporting group `reportsToId` would create a loop. */
+export async function assertReportsToGroupValid(reportsToId: string | null, groupId?: string): Promise<void> {
   if (!reportsToId) return;
-  if (reportsToId === positionId) throw new ApiError(400, 'A position cannot report to itself.');
+  if (reportsToId === groupId) throw new ApiError(400, 'A position group cannot report to itself.');
   const seen = new Set<string>();
   for (let current: string | null = reportsToId; current; ) {
-    if (current === positionId) throw new ApiError(400, 'A position cannot report to one of its own sub-positions.');
+    if (current === groupId) throw new ApiError(400, 'A position group cannot report to one of its own sub-groups.');
     if (seen.has(current)) throw new ApiError(400, 'That reporting line creates a loop.');
     seen.add(current);
-    const row: { reportsToPositionId: string | null } | null = await prisma.organisationPosition.findUnique({
+    const row: { reportsToGroupId: string | null } | null = await prisma.organisationPositionGroup.findUnique({
       where: { id: current },
-      select: { reportsToPositionId: true },
+      select: { reportsToGroupId: true },
     });
-    if (!row) throw new ApiError(400, 'The selected reporting position no longer exists.');
-    current = row.reportsToPositionId;
+    if (!row) throw new ApiError(400, 'The selected reporting group no longer exists.');
+    current = row.reportsToGroupId;
   }
 }
 

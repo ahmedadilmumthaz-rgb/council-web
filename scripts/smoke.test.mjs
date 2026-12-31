@@ -408,6 +408,130 @@ test('organisation versions: draft, review, publish, immutability and public sna
   assert.equal((await admin(`/admin/organisation/versions/${v1.id}`, 'DELETE')).status, 409);
 });
 
+test('organisation position groups: approved quantities, post slots, grades and establishment totals', async () => {
+  const before = (await admin('/admin/organisation/overview')).body.stats;
+  const unit = await admin('/admin/organisation/units', 'POST', {
+    code: 'GROUP-TEST', nameEn: 'Group Test Unit', nameDv: 'Group Test Unit DV',
+    descriptionEn: '', descriptionDv: '', kind: 'unit', parentId: null, sortOrder: 99, isActive: true,
+  });
+  assert.equal(unit.status, 201);
+
+  const groupPayload = {
+    unitId: unit.body.id, code: 'GRP-TEST', titleEn: 'Finance Officer', titleDv: 'Finance Officer DV',
+    descriptionEn: 'Finance posts', descriptionDv: '', category: 'officer', isLeadership: false,
+    countsInEstablishment: true, gradeRange: 'MS2/MS1', employmentType: 'permanent', reportsToGroupId: null,
+    effectiveFrom: '', effectiveTo: '', sortOrder: 1, isActive: true, approvedQuantity: 2,
+  };
+  const groupRes = await admin('/admin/organisation/groups', 'POST', groupPayload);
+  assert.equal(groupRes.status, 201);
+  assert.equal(groupRes.body.approvedQuantity, 2);
+  assert.equal(groupRes.body.occupiedQuantity, 0);
+  assert.equal(groupRes.body.vacantQuantity, 2);
+
+  const working = await admin('/admin/organisation');
+  const slots = working.body.positions.filter((position) => position.groupId === groupRes.body.id);
+  assert.equal(slots.length, 2);
+  assert.deepEqual(slots.map((slot) => slot.postNumber), [1, 2]);
+  assert.deepEqual(slots.map((slot) => slot.code), ['GRP-TEST-01', 'GRP-TEST-02']);
+  const slot1 = slots.find((slot) => slot.postNumber === 1);
+  const slot2 = slots.find((slot) => slot.postNumber === 2);
+
+  const updatedSlot = await admin(`/admin/organisation/slots/${slot1.id}`, 'PUT', {
+    code: 'FIN-01', grade: 'MS2', employmentType: 'permanent', effectiveFrom: '2026-01-01', effectiveTo: '', sortOrder: 1, isActive: true,
+  });
+  assert.equal(updatedSlot.status, 200);
+  assert.equal(updatedSlot.body.grade, 'MS2');
+  assert.equal(updatedSlot.body.effectiveFrom, '2026-01-01');
+  // Duplicate post references are rejected.
+  assert.equal((await admin(`/admin/organisation/slots/${slot2.id}`, 'PUT', {
+    code: 'FIN-01', grade: '', employmentType: 'permanent', effectiveFrom: '', effectiveTo: '', sortOrder: 1, isActive: true,
+  })).status, 409);
+
+  const createPerson = async (name) => {
+    const res = await admin('/admin/people', 'POST', {
+      nameEn: name, nameDv: name, titleEn: '', titleDv: '', biographyEn: '', biographyDv: '',
+      email: '', phone: '', isActive: true,
+    });
+    assert.equal(res.status, 201);
+    return res.body.id;
+  };
+  const personA = await createPerson('Group Test Person A');
+  const personB = await createPerson('Group Test Person B');
+  const assignment1 = await admin(`/admin/organisation/slots/${slot1.id}/assignments`, 'POST', {
+    personId: personA, assignmentType: 'permanent', startDate: '2026-01-01', notes: '',
+  });
+  assert.equal(assignment1.status, 201);
+  assert.equal(assignment1.body.currentAssignment.personId, personA);
+
+  // Only the occupied slot is filled; the other approved post stays vacant.
+  const afterOne = (await admin('/admin/organisation')).body;
+  const groupAfterOne = afterOne.groups.find((group) => group.id === groupRes.body.id);
+  assert.equal(groupAfterOne.approvedQuantity, 2);
+  assert.equal(groupAfterOne.occupiedQuantity, 1);
+  assert.equal(groupAfterOne.vacantQuantity, 1);
+  const statsAfterOne = (await admin('/admin/organisation/overview')).body.stats;
+  assert.equal(statsAfterOne.approvedPosts, before.approvedPosts + 2);
+  assert.equal(statsAfterOne.occupiedPosts, before.occupiedPosts + 1);
+  assert.equal(statsAfterOne.vacantPosts, before.vacantPosts + 1);
+  const byUnit = statsAfterOne.byUnit.find((row) => row.unitId === unit.body.id);
+  assert.equal(byUnit.approved, 2);
+  assert.equal(byUnit.occupied, 1);
+  assert.equal(byUnit.vacant, 1);
+
+  // Reducing the quantity while an approved post has a current holder is blocked.
+  const assignment2 = await admin(`/admin/organisation/slots/${slot2.id}/assignments`, 'POST', {
+    personId: personB, assignmentType: 'acting', startDate: '2026-01-01', notes: '',
+  });
+  assert.equal(assignment2.status, 201);
+  assert.equal((await admin(`/admin/organisation/groups/${groupRes.body.id}`, 'PUT', { ...groupPayload, approvedQuantity: 1 })).status, 409);
+
+  // Ending the holder's assignment keeps history; reducing now deactivates the
+  // history-bearing slot rather than deleting it, leaving one approved post.
+  const end2 = await admin(`/admin/organisation/assignments/${assignment2.body.currentAssignment.id}/end`, 'POST', { endDate: '2026-02-01' });
+  assert.equal(end2.status, 200);
+  const reduced = await admin(`/admin/organisation/groups/${groupRes.body.id}`, 'PUT', { ...groupPayload, approvedQuantity: 1 });
+  assert.equal(reduced.status, 200);
+  assert.equal(reduced.body.approvedQuantity, 1);
+  assert.equal(reduced.body.occupiedQuantity, 1);
+  assert.equal(reduced.body.vacantQuantity, 0);
+  const slotsAfterReduce = (await admin('/admin/organisation')).body.positions.filter((position) => position.groupId === groupRes.body.id);
+  const inactiveSlot2 = slotsAfterReduce.find((position) => position.id === slot2.id);
+  assert.ok(inactiveSlot2);
+  assert.equal(inactiveSlot2.isActive, false);
+  assert.equal(inactiveSlot2.assignments.length, 1);
+
+  // Individual post slots can be added; leadership roles can be tracked outside
+  // the establishment count.
+  const added = await admin(`/admin/organisation/groups/${groupRes.body.id}/slots`, 'POST', {
+    code: 'FIN-02', grade: 'MS1', employmentType: 'contract', sortOrder: 2, isActive: true,
+  });
+  assert.equal(added.status, 201);
+  assert.equal(added.body.postNumber, 3);
+  const leadership = await admin('/admin/organisation/groups', 'POST', {
+    ...groupPayload, code: 'GRP-LEAD-TEST', titleEn: 'Test Head', countsInEstablishment: false,
+    isLeadership: true, category: 'leadership', employmentType: 'permanent', approvedQuantity: 1,
+  });
+  assert.equal(leadership.status, 201);
+  const statsAfterLeadership = (await admin('/admin/organisation/overview')).body.stats;
+  assert.equal(statsAfterLeadership.approvedPosts, before.approvedPosts + 2);
+  assert.equal(statsAfterLeadership.leadershipPosts, before.leadershipPosts + 1);
+  assert.equal(statsAfterLeadership.byUnit.find((row) => row.unitId === unit.body.id).approved, 2);
+
+  // Group deletion is blocked while assignment history exists and while child groups report to it.
+  assert.equal((await admin(`/admin/organisation/groups/${groupRes.body.id}`, 'DELETE')).status, 409);
+  const childGroup = await admin('/admin/organisation/groups', 'POST', {
+    ...groupPayload, code: 'GRP-CHILD-TEST', titleEn: 'Child Group', reportsToGroupId: groupRes.body.id, approvedQuantity: 1,
+  });
+  assert.equal(childGroup.status, 201);
+  assert.equal((await admin(`/admin/organisation/groups/${groupRes.body.id}`, 'DELETE')).status, 409);
+
+  // Preview reflects groups, slots and calculated stats.
+  const preview = await admin('/admin/organisation/preview');
+  assert.equal(preview.status, 200);
+  assert.ok(preview.body.groups.some((group) => group.id === groupRes.body.id));
+  assert.equal(preview.body.stats.approvedPosts, before.approvedPosts + 3);
+});
+
 test('terms: separate numbers per body share one common period', async () => {
   const period = (terms, startDate = '2026-05-17', endDate = '2031-05-16') =>
     admin('/admin/terms/period', 'POST', { startDate, endDate, terms });

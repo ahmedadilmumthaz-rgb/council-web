@@ -477,11 +477,22 @@ export interface OrgUnit {
 
 export type LegacyOrgUnitInput = Omit<OrgUnit, 'id'>;
 
-// ---------- Position-based organisation structure (v2) ----------
+// ---------- Position-based organisation structure (v3: groups + post slots) ----------
 
-export type OrgUnitKind = 'secretariat' | 'department' | 'office' | 'committee' | 'other';
-export type OrgPositionCategory = 'leadership' | 'management' | 'officer' | 'support';
-export type OrgAssignmentType = 'permanent' | 'acting' | 'interim';
+export type OrgUnitKind =
+  | 'root'
+  | 'governance'
+  | 'committee'
+  | 'secretariat'
+  | 'corporate'
+  | 'section'
+  | 'unit'
+  | 'department'
+  | 'office'
+  | 'other';
+export type OrgPositionCategory = 'governance' | 'leadership' | 'management' | 'officer' | 'support';
+export type OrgEmploymentType = 'permanent' | 'contract' | 'wage' | 'elected' | 'appointed' | 'volunteer' | 'other';
+export type OrgAssignmentType = 'permanent' | 'acting' | 'interim' | 'elected' | 'appointed';
 export type OrganisationVersionStatus = 'draft' | 'submitted' | 'changes_requested' | 'published' | 'archived';
 
 export interface OrgChartHolder {
@@ -505,7 +516,7 @@ export interface OrgChartUnit {
   sortOrder: number;
 }
 
-export interface OrgChartPosition {
+export interface OrgChartGroup {
   id: string;
   unitId: string;
   code: string | null;
@@ -515,10 +526,48 @@ export interface OrgChartPosition {
   descriptionDv: string;
   category: string;
   isLeadership: boolean;
+  countsInEstablishment: boolean;
+  gradeRange: string;
+  employmentType: string;
+  reportsToGroupId: string | null;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
+  sortOrder: number;
+  approvedQuantity: number;
+  occupiedQuantity: number;
+  vacantQuantity: number;
+}
+
+export interface OrgChartPosition {
+  id: string;
+  groupId?: string;
+  postNumber?: number;
+  unitId: string;
+  code: string | null;
+  titleEn: string;
+  titleDv: string;
+  descriptionEn: string;
+  descriptionDv: string;
+  category: string;
+  isLeadership: boolean;
+  grade?: string;
+  employmentType?: string;
   reportsToPositionId: string | null;
+  reportsToGroupId?: string | null;
+  effectiveFrom?: string | null;
+  effectiveTo?: string | null;
   sortOrder: number;
   vacant: boolean;
   holder: OrgChartHolder | null;
+}
+
+export interface OrgUnitStat {
+  unitId: string;
+  nameEn: string;
+  nameDv: string;
+  approved: number;
+  occupied: number;
+  vacant: number;
 }
 
 export interface OrgChartStats {
@@ -526,6 +575,17 @@ export interface OrgChartStats {
   positions: number;
   filled: number;
   vacant: number;
+  groups: number;
+  approvedPosts: number;
+  occupiedPosts: number;
+  vacantPosts: number;
+  vacancyRate: number;
+  leadershipPosts: number;
+  leadershipOccupied: number;
+  leadershipVacant: number;
+  byUnit: OrgUnitStat[];
+  byGrade: { grade: string; count: number }[];
+  byEmploymentType: { employmentType: string; count: number }[];
 }
 
 export interface OrgChartData {
@@ -538,6 +598,7 @@ export interface OrgChartData {
   generatedAt: string | null;
   fingerprint: string;
   units: OrgChartUnit[];
+  groups: OrgChartGroup[];
   positions: OrgChartPosition[];
   stats: OrgChartStats;
 }
@@ -549,6 +610,7 @@ export interface OrgPreviewSnapshot {
   titleEn: string;
   titleDv: string;
   units: OrgChartUnit[];
+  groups: OrgChartGroup[];
   positions: OrgChartPosition[];
   stats: OrgChartStats;
   isPreview?: boolean;
@@ -579,6 +641,63 @@ export interface OrgUnitInput {
   isActive: boolean;
 }
 
+export interface OrgGroupRecord {
+  id: string;
+  unitId: string;
+  unitNameEn: string;
+  unitNameDv: string;
+  code: string | null;
+  titleEn: string;
+  titleDv: string;
+  descriptionEn: string;
+  descriptionDv: string;
+  category: OrgPositionCategory;
+  isLeadership: boolean;
+  countsInEstablishment: boolean;
+  gradeRange: string;
+  employmentType: OrgEmploymentType;
+  reportsToGroupId: string | null;
+  reportsToGroupTitleEn: string;
+  reportsToGroupTitleDv: string;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  approvedQuantity: number;
+  occupiedQuantity: number;
+  vacantQuantity: number;
+}
+
+export interface OrgGroupInput {
+  unitId: string;
+  code: string;
+  titleEn: string;
+  titleDv: string;
+  descriptionEn: string;
+  descriptionDv: string;
+  category: OrgPositionCategory;
+  isLeadership: boolean;
+  countsInEstablishment: boolean;
+  gradeRange: string;
+  employmentType: OrgEmploymentType;
+  reportsToGroupId: string | null;
+  effectiveFrom: string;
+  effectiveTo: string;
+  sortOrder: number;
+  isActive: boolean;
+  approvedQuantity: number;
+}
+
+export interface OrgSlotInput {
+  code: string;
+  grade: string;
+  employmentType: OrgEmploymentType;
+  effectiveFrom: string;
+  effectiveTo: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
 export interface OrgAssignment {
   id: string;
   positionId: string;
@@ -596,19 +715,29 @@ export interface OrgAssignment {
 
 export interface OrgPositionRecord {
   id: string;
+  groupId: string;
+  groupTitleEn: string;
+  groupTitleDv: string;
   unitId: string;
   unitNameEn: string;
   unitNameDv: string;
   code: string | null;
+  postNumber: number;
   titleEn: string;
   titleDv: string;
   descriptionEn: string;
   descriptionDv: string;
   category: OrgPositionCategory;
   isLeadership: boolean;
+  grade: string;
+  employmentType: OrgEmploymentType;
   reportsToPositionId: string | null;
+  reportsToGroupId: string | null;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
   sortOrder: number;
   isActive: boolean;
+  countsInEstablishment: boolean;
   currentAssignment: OrgAssignment | null;
   assignments: OrgAssignment[];
 }
@@ -629,6 +758,7 @@ export interface OrgPositionInput {
 
 export interface OrgWorkingData {
   units: OrgUnitRecord[];
+  groups: OrgGroupRecord[];
   positions: OrgPositionRecord[];
   stats: OrgChartStats;
   hasUnpublishedChanges: boolean;

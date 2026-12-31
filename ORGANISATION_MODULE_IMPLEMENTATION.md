@@ -2,6 +2,10 @@
 
 Date: 2026-12-29
 
+> **Upgrade note (2026-12-31):** position groups, individual post slots, grades,
+> employment types, effective dates, establishment reporting and the endorsed
+> Nellaidhoo Council configuration are documented in `ORGANISATION_MODULE_V3.md`.
+
 ## 1. Status
 
 All seven phases are complete:

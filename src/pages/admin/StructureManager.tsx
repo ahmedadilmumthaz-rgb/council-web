@@ -6,7 +6,7 @@ import {
   Clock3,
   Eye,
   History,
-  List,
+  Layers,
   Network,
   Pencil,
   Plus,
@@ -28,11 +28,15 @@ import { BilingualField, Field, SelectField, inputClass } from '../../components
 import type {
   OrgAssignment,
   OrgAssignmentType,
+  OrgChartStats,
+  OrgEmploymentType,
+  OrgGroupInput,
+  OrgGroupRecord,
   OrgOverview,
   OrgPositionCategory,
-  OrgPositionInput,
   OrgPositionRecord,
   OrgPreviewSnapshot,
+  OrgSlotInput,
   OrgUnitInput,
   OrgUnitKind,
   OrgUnitRecord,
@@ -44,29 +48,59 @@ import type {
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
-const UNIT_KINDS: OrgUnitKind[] = ['secretariat', 'department', 'office', 'committee', 'other'];
-const CATEGORIES: OrgPositionCategory[] = ['leadership', 'management', 'officer', 'support'];
-const ASSIGNMENT_TYPES: OrgAssignmentType[] = ['permanent', 'acting', 'interim'];
+const UNIT_KINDS: OrgUnitKind[] = [
+  'root',
+  'governance',
+  'committee',
+  'secretariat',
+  'corporate',
+  'section',
+  'unit',
+  'department',
+  'office',
+  'other',
+];
+const CATEGORIES: OrgPositionCategory[] = ['governance', 'leadership', 'management', 'officer', 'support'];
+const EMPLOYMENT_TYPES: OrgEmploymentType[] = ['permanent', 'contract', 'wage', 'elected', 'appointed', 'volunteer', 'other'];
+const ASSIGNMENT_TYPES: OrgAssignmentType[] = ['permanent', 'acting', 'interim', 'elected', 'appointed'];
 
 const UNIT_KIND_LABEL: Record<OrgUnitKind, string> = {
-  secretariat: 'Secretariat',
+  root: 'Root organisation',
+  governance: 'Governance branch',
+  committee: 'Committee branch',
+  secretariat: 'Administrative leadership',
+  corporate: 'Corporate unit',
+  section: 'Section',
+  unit: 'Unit / sub-unit',
   department: 'Department',
   office: 'Office',
-  committee: 'Committee',
   other: 'Other',
 };
 
 const CATEGORY_LABEL: Record<OrgPositionCategory, string> = {
+  governance: 'Governance / membership',
   leadership: 'Leadership',
   management: 'Management',
   officer: 'Officer',
   support: 'Support',
 };
 
+const EMPLOYMENT_LABEL: Record<OrgEmploymentType, string> = {
+  permanent: 'Permanent',
+  contract: 'Contract',
+  wage: 'Wage',
+  elected: 'Elected / member',
+  appointed: 'Appointed',
+  volunteer: 'Volunteer',
+  other: 'Other',
+};
+
 const ASSIGNMENT_LABEL: Record<OrgAssignmentType, string> = {
   permanent: 'Permanent',
   acting: 'Acting',
   interim: 'Interim',
+  elected: 'Elected',
+  appointed: 'Appointed',
 };
 
 const STATUS_LABEL: Record<OrganisationVersionStatus, string> = {
@@ -113,6 +147,14 @@ function Notice({ error, notice }: { error?: string | null; notice?: string | nu
   return null;
 }
 
+function statsLine(stats: OrgChartStats | null): string {
+  if (!stats) return '';
+  const approved = stats.approvedPosts ?? stats.positions ?? 0;
+  const occupied = stats.occupiedPosts ?? stats.filled ?? 0;
+  const vacant = stats.vacantPosts ?? stats.vacant ?? 0;
+  return `${approved} approved posts · ${occupied} occupied · ${vacant} vacant${stats.vacancyRate !== undefined ? ` (${stats.vacancyRate}% vacant)` : ''}`;
+}
+
 type SubTab = 'dashboard' | 'structure' | 'people' | 'preview' | 'versions';
 
 export function StructureManager() {
@@ -134,9 +176,9 @@ export function StructureManager() {
       <div className="rounded-2xl border border-ink-100 bg-white p-5 shadow-card sm:p-6">
         <h2 className="font-display text-lg font-bold text-ink-900">Organisation structure</h2>
         <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-ink-500">
-          Manage units, positions, people and assignments. Changes stay in the working structure until a version is
-          approved and published; the public organisation chart only shows the latest published version. Vacant
-          positions are shown clearly on the public chart.
+          Manage units, position groups with approved post quantities, individual post slots, grades, employment types and
+          assignments. Changes stay in the working structure until a version is approved and published; the public
+          organisation chart only shows the latest published version.
         </p>
         <div className="mt-4 inline-flex flex-wrap gap-1 rounded-2xl bg-ink-100 p-1">
           {tabs.map((tab) => (
@@ -171,9 +213,25 @@ export function StructureManager() {
 
 // ---------- Dashboard ----------
 
-function StatCard({ label, value, icon, tone = 'primary' }: { label: string; value: number; icon: React.ReactNode; tone?: 'primary' | 'warning' | 'success' }) {
+function StatCard({
+  label,
+  value,
+  hint,
+  icon,
+  tone = 'primary',
+}: {
+  label: string;
+  value: string | number;
+  hint?: string;
+  icon: React.ReactNode;
+  tone?: 'primary' | 'warning' | 'success';
+}) {
   const iconTone =
-    tone === 'warning' ? 'bg-warning-50 text-warning-700' : tone === 'success' ? 'bg-success-50 text-success-700' : 'bg-primary-50 text-primary-700';
+    tone === 'warning'
+      ? 'bg-warning-50 text-warning-700'
+      : tone === 'success'
+        ? 'bg-success-50 text-success-700'
+        : 'bg-primary-50 text-primary-700';
   return (
     <div className="rounded-2xl border border-ink-100 bg-white p-4 shadow-card">
       <div className="flex items-center justify-between gap-2">
@@ -181,6 +239,24 @@ function StatCard({ label, value, icon, tone = 'primary' }: { label: string; val
         <span className={`flex h-8 w-8 items-center justify-center rounded-xl ${iconTone}`}>{icon}</span>
       </div>
       <p className="mt-2 font-display text-2xl font-extrabold text-ink-900">{value}</p>
+      {hint && <p className="mt-0.5 text-[11px] text-ink-500">{hint}</p>}
+    </div>
+  );
+}
+
+function BreakdownRow({ label, value, total }: { label: string; value: number; total: number }) {
+  const pct = total > 0 ? Math.round((value / total) * 100) : 0;
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="font-medium text-ink-700">{label}</span>
+        <span className="text-ink-500">
+          {value} {total > 0 ? `· ${pct}%` : ''}
+        </span>
+      </div>
+      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-ink-100">
+        <div className="h-full rounded-full bg-primary-600" style={{ width: `${pct}%` }} />
+      </div>
     </div>
   );
 }
@@ -256,6 +332,7 @@ function Dashboard({ onNavigate, canApprove }: { onNavigate: (tab: SubTab) => vo
     );
   }
 
+  const { stats } = overview;
   const published = overview.publishedVersion;
   const draft = overview.openDraft;
   const pending = overview.pendingReview;
@@ -263,11 +340,11 @@ function Dashboard({ onNavigate, canApprove }: { onNavigate: (tab: SubTab) => vo
   return (
     <div className="mt-4 space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <StatCard label="Units" value={overview.stats.units} icon={<Building2 size={16} />} />
-        <StatCard label="Positions" value={overview.stats.positions} icon={<Network size={16} />} />
-        <StatCard label="Filled positions" value={overview.stats.filled} icon={<Users size={16} />} tone="success" />
-        <StatCard label="Vacant positions" value={overview.stats.vacant} icon={<UserRound size={16} />} tone="warning" />
-        <StatCard label="People" value={overview.peopleCount} icon={<Users size={16} />} />
+        <StatCard label="Approved posts" value={stats.approvedPosts} hint={`${stats.groups} position groups`} icon={<Layers size={16} />} />
+        <StatCard label="Occupied" value={stats.occupiedPosts} hint="Posts with a current holder" icon={<Users size={16} />} tone="success" />
+        <StatCard label="Vacant" value={stats.vacantPosts} hint={`${stats.vacancyRate}% vacancy rate`} icon={<UserRound size={16} />} tone="warning" />
+        <StatCard label="Leadership roles" value={`${stats.leadershipOccupied}/${stats.leadershipPosts}`} hint="Tracked outside the establishment count" icon={<ShieldCheck size={16} />} />
+        <StatCard label="Units" value={stats.units} hint={`${overview.peopleCount} people`} icon={<Building2 size={16} />} />
       </div>
 
       <Notice error={error} notice={notice} />
@@ -280,6 +357,55 @@ function Dashboard({ onNavigate, canApprove }: { onNavigate: (tab: SubTab) => vo
           </button>
         </div>
       )}
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="rounded-2xl border border-ink-100 bg-white p-5 shadow-card">
+          <h3 className="font-display text-base font-bold text-ink-900">Posts by unit</h3>
+          <div className="mt-3 space-y-3">
+            {stats.byUnit.length === 0 ? (
+              <p className="text-sm text-ink-500">No establishment posts yet.</p>
+            ) : (
+              stats.byUnit.map((row) => (
+                <BreakdownRow
+                  key={row.unitId}
+                  label={`${row.nameEn || row.unitId} (${row.occupied} occupied, ${row.vacant} vacant)`}
+                  value={row.approved}
+                  total={stats.approvedPosts}
+                />
+              ))
+            )}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-ink-100 bg-white p-5 shadow-card">
+          <h3 className="font-display text-base font-bold text-ink-900">Posts by grade</h3>
+          <div className="mt-3 space-y-3">
+            {stats.byGrade.length === 0 ? (
+              <p className="text-sm text-ink-500">No graded posts yet.</p>
+            ) : (
+              stats.byGrade.map((row) => (
+                <BreakdownRow key={row.grade} label={row.grade} value={row.count} total={stats.approvedPosts} />
+              ))
+            )}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-ink-100 bg-white p-5 shadow-card">
+          <h3 className="font-display text-base font-bold text-ink-900">Posts by employment type</h3>
+          <div className="mt-3 space-y-3">
+            {stats.byEmploymentType.length === 0 ? (
+              <p className="text-sm text-ink-500">No employment types yet.</p>
+            ) : (
+              stats.byEmploymentType.map((row) => (
+                <BreakdownRow
+                  key={row.employmentType}
+                  label={EMPLOYMENT_LABEL[row.employmentType as OrgEmploymentType] ?? row.employmentType}
+                  value={row.count}
+                  total={stats.approvedPosts}
+                />
+              ))
+            )}
+          </div>
+        </div>
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="rounded-2xl border border-ink-100 bg-white p-5 shadow-card">
@@ -295,12 +421,7 @@ function Dashboard({ onNavigate, canApprove }: { onNavigate: (tab: SubTab) => vo
               <p>
                 Published {formatDate(published.publishedAt)} by {published.approvedByName || published.submittedByName || '—'}
               </p>
-              {published.stats && (
-                <p className="text-xs text-ink-500">
-                  {published.stats.units} units · {published.stats.positions} positions · {published.stats.filled} filled ·{' '}
-                  {published.stats.vacant} vacant
-                </p>
-              )}
+              {published.stats && <p className="text-xs text-ink-500">{statsLine(published.stats)}</p>}
               <p className="text-xs text-ink-400">This is the version shown on the public organisation chart.</p>
             </div>
           ) : (
@@ -317,11 +438,7 @@ function Dashboard({ onNavigate, canApprove }: { onNavigate: (tab: SubTab) => vo
                 <StatusBadge status={draft.status} />
               </div>
               <p>{draft.changeSummary || 'No change summary yet.'}</p>
-              {draft.stats && (
-                <p className="text-xs text-ink-500">
-                  {draft.stats.units} units · {draft.stats.positions} positions · {draft.stats.filled} filled · {draft.stats.vacant} vacant
-                </p>
-              )}
+              {draft.stats && <p className="text-xs text-ink-500">{statsLine(draft.stats)}</p>}
             </div>
           ) : (
             <p className="mt-3 text-sm text-ink-500">No open draft. Save a draft snapshot in Versions when the working structure is ready for review.</p>
@@ -350,11 +467,7 @@ function Dashboard({ onNavigate, canApprove }: { onNavigate: (tab: SubTab) => vo
             Version {pending.versionNumber} · submitted by {pending.submittedByName || '—'} on {formatDate(pending.submittedAt)}
           </p>
           {pending.changeSummary && <p className="mt-2 text-sm text-ink-700">{pending.changeSummary}</p>}
-          {pending.stats && (
-            <p className="mt-1 text-xs text-ink-500">
-              {pending.stats.units} units · {pending.stats.positions} positions · {pending.stats.filled} filled · {pending.stats.vacant} vacant
-            </p>
-          )}
+          {pending.stats && <p className="mt-1 text-xs text-ink-500">{statsLine(pending.stats)}</p>}
           {canApprove ? (
             <div className="mt-3 space-y-2">
               <textarea
@@ -389,38 +502,36 @@ function Dashboard({ onNavigate, canApprove }: { onNavigate: (tab: SubTab) => vo
 function AdminAvatar({ photoUrl, vacant }: { photoUrl?: string | null; vacant: boolean }) {
   if (vacant) {
     return (
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-warning-300 bg-warning-50 text-warning-600">
-        <UserRound size={18} />
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-warning-300 bg-warning-50 text-warning-600">
+        <UserRound size={17} />
       </span>
     );
   }
   if (photoUrl) {
-    return <img src={photoUrl} alt="" className="h-11 w-11 shrink-0 rounded-full border-2 border-primary-100 object-cover" />;
+    return <img src={photoUrl} alt="" className="h-10 w-10 shrink-0 rounded-full border-2 border-primary-100 object-cover" />;
   }
   return (
-    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary-100 text-primary-700">
-      <Users size={18} />
+    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-100 text-primary-700">
+      <Users size={17} />
     </span>
   );
 }
 
-function AdminPositionCard({
-  position,
+function SlotRow({
+  slot,
+  group,
   canManage,
-  canDelete,
   historyOpen,
-  reportsToTitle,
   onToggleHistory,
   onEdit,
   onAssign,
   onEnd,
   onDelete,
 }: {
-  position: OrgPositionRecord;
+  slot: OrgPositionRecord;
+  group: OrgGroupRecord;
   canManage: boolean;
-  canDelete: boolean;
   historyOpen: boolean;
-  reportsToTitle?: string;
   onToggleHistory: () => void;
   onEdit: () => void;
   onAssign: () => void;
@@ -428,28 +539,27 @@ function AdminPositionCard({
   onDelete: () => void;
 }) {
   const { pick, lang } = useLang();
-  const holder = position.currentAssignment;
-  const title = pick(position.titleEn, position.titleDv);
+  const holder = slot.currentAssignment;
+  const postLabel = slot.code || `Post ${String(slot.postNumber).padStart(2, '0')}`;
 
   return (
-    <div
-      className={`rounded-2xl border bg-white px-4 py-3 shadow-card ${
-        position.isActive ? 'border-ink-100' : 'border-ink-200 opacity-75'
-      } ${holder ? '' : 'border-dashed border-warning-300 bg-warning-50/40'}`}
-    >
+    <li className={`rounded-2xl border p-3 ${slot.isActive ? (holder ? 'border-ink-100 bg-white' : 'border-dashed border-warning-300 bg-warning-50/40') : 'border-ink-200 bg-ink-50/60 opacity-80'}`}>
       <div className="flex flex-wrap items-start gap-3">
         <AdminAvatar photoUrl={holder?.personPhotoUrl} vacant={!holder} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="font-display text-[15px] font-semibold leading-snug text-ink-900">{title}</p>
-            {position.code && <span className="rounded bg-ink-50 px-1.5 py-0.5 text-[10px] font-medium text-ink-500">{position.code}</span>}
-            {position.isLeadership && (
-              <span className="rounded-full bg-primary-50 px-2 py-0.5 text-[10px] font-semibold text-primary-700">Leadership</span>
-            )}
-            {!position.isActive && (
-              <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[10px] font-semibold text-ink-600">Inactive</span>
-            )}
-            {!holder && (
+            <span className="rounded bg-ink-100 px-1.5 py-0.5 text-[10px] font-semibold text-ink-600" dir="ltr">
+              {postLabel}
+            </span>
+            <span className="text-xs font-semibold text-ink-700">
+              {pick(group.titleEn, group.titleDv)}
+            </span>
+            {slot.grade && <span className="rounded bg-primary-50 px-1.5 py-0.5 text-[10px] font-medium text-primary-700">Grade {slot.grade}</span>}
+            <span className="rounded bg-ink-50 px-1.5 py-0.5 text-[10px] font-medium text-ink-500">
+              {EMPLOYMENT_LABEL[slot.employmentType] ?? slot.employmentType}
+            </span>
+            {!slot.isActive && <span className="rounded-full bg-ink-200 px-2 py-0.5 text-[10px] font-semibold text-ink-700">Inactive</span>}
+            {slot.isActive && !holder && (
               <span className="rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warning-800">
                 Vacant
               </span>
@@ -467,18 +577,22 @@ function AdminPositionCard({
                 </span>
               </>
             ) : (
-              <span className="text-warning-800">No current holder — the public chart shows this as vacant.</span>
+              <span className="text-warning-800">No current holder — the public chart shows this post as vacant.</span>
             )}
           </p>
-          {reportsToTitle && <p className="mt-0.5 text-[11px] text-ink-400">Reports to: {reportsToTitle}</p>}
+          {(slot.effectiveFrom || slot.effectiveTo) && (
+            <p className="mt-0.5 text-[11px] text-ink-400">
+              Effective: {slot.effectiveFrom || '—'} → {slot.effectiveTo || 'ongoing'}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {canManage && (
             <>
               <button type="button" onClick={onEdit} className={smallPrimary}>
-                <Pencil size={12} /> Edit
+                <Pencil size={12} /> Edit post
               </button>
-              {position.isActive && (
+              {slot.isActive && (
                 <button type="button" onClick={onAssign} className={smallNeutral}>
                   <UserPlus size={12} /> {holder ? 'Replace holder' : 'Assign'}
                 </button>
@@ -488,14 +602,14 @@ function AdminPositionCard({
                   End assignment
                 </button>
               )}
-              {canDelete && (
-                <button type="button" onClick={onDelete} className={smallDanger} title="Delete this empty position">
+              {slot.assignments.length === 0 && (
+                <button type="button" onClick={onDelete} className={smallDanger} title="Delete this post slot">
                   <Trash2 size={12} />
                 </button>
               )}
             </>
           )}
-          {position.assignments.length > 0 && (
+          {slot.assignments.length > 0 && (
             <button type="button" onClick={onToggleHistory} className={smallNeutral}>
               <History size={12} /> {historyOpen ? 'Hide history' : 'History'}
             </button>
@@ -504,7 +618,7 @@ function AdminPositionCard({
       </div>
       {historyOpen && (
         <ul className="mt-3 space-y-1.5 rounded-xl bg-ink-50 px-3 py-2 text-xs text-ink-600">
-          {position.assignments.map((assignment) => (
+          {slot.assignments.map((assignment) => (
             <li key={assignment.id} className="flex flex-wrap items-center gap-2">
               <span className="font-medium text-ink-900">{pick(assignment.personNameEn, assignment.personNameDv)}</span>
               <span>· {ASSIGNMENT_LABEL[assignment.assignmentType] ?? assignment.assignmentType}</span>
@@ -518,6 +632,137 @@ function AdminPositionCard({
           ))}
         </ul>
       )}
+    </li>
+  );
+}
+
+function GroupCard({
+  group,
+  slots,
+  canManage,
+  reportsToTitle,
+  childrenGroups,
+  groupOverrides,
+  onToggleGroup,
+  renderGroupNode,
+  onEdit,
+  onAddSlot,
+  onDelete,
+  slotActions,
+}: {
+  group: OrgGroupRecord;
+  slots: OrgPositionRecord[];
+  canManage: boolean;
+  reportsToTitle?: string;
+  childrenGroups: OrgGroupRecord[];
+  groupOverrides: Record<string, boolean>;
+  onToggleGroup: (id: string) => void;
+  renderGroupNode: (group: OrgGroupRecord, depth: number) => React.ReactNode;
+  onEdit: () => void;
+  onAddSlot: () => void;
+  onDelete: () => void;
+  slotActions: {
+    historyFor: string | null;
+    onToggleHistory: (id: string) => void;
+    onEditSlot: (slot: OrgPositionRecord) => void;
+    onAssign: (slot: OrgPositionRecord) => void;
+    onEnd: (assignment: OrgAssignment) => void;
+    onDeleteSlot: (slot: OrgPositionRecord) => void;
+  };
+}) {
+  const { pick } = useLang();
+  const open = groupOverrides[group.id] ?? group.isActive;
+
+  return (
+    <div className={`rounded-2xl border shadow-card ${group.isActive ? 'border-ink-100 bg-white' : 'border-ink-200 bg-ink-50/60 opacity-85'}`}>
+      <div className="flex flex-wrap items-start justify-between gap-3 p-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onToggleGroup(group.id)}
+              className="inline-flex items-center gap-1.5 text-start font-display text-[16px] font-bold leading-snug text-ink-900 hover:text-primary-700"
+              aria-expanded={open}
+            >
+              {open ? '▾' : '▸'} {pick(group.titleEn, group.titleDv)}
+            </button>
+            {group.code && <span className="rounded bg-ink-50 px-1.5 py-0.5 text-[10px] font-medium text-ink-500">{group.code}</span>}
+            <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-600">
+              {CATEGORY_LABEL[group.category] ?? group.category}
+            </span>
+            {group.isLeadership && (
+              <span className="rounded-full bg-primary-50 px-2 py-0.5 text-[10px] font-semibold text-primary-700">Leadership</span>
+            )}
+            {!group.countsInEstablishment && (
+              <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[10px] font-semibold text-accent-800">
+                Leadership role — outside establishment count
+              </span>
+            )}
+            {!group.isActive && <span className="rounded-full bg-ink-200 px-2 py-0.5 text-[10px] font-semibold text-ink-700">Inactive</span>}
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-500">
+            <span className="font-semibold text-ink-700">
+              {group.approvedQuantity} approved {group.approvedQuantity === 1 ? 'post' : 'posts'}
+            </span>
+            <span className="text-success-700">{group.occupiedQuantity} occupied</span>
+            <span className={group.vacantQuantity > 0 ? 'font-semibold text-warning-800' : ''}>{group.vacantQuantity} vacant</span>
+            {group.gradeRange && <span>Grade: {group.gradeRange}</span>}
+            <span>{EMPLOYMENT_LABEL[group.employmentType] ?? group.employmentType}</span>
+          </div>
+          {reportsToTitle && <p className="mt-1 text-[11px] text-ink-400">Reports to: {reportsToTitle}</p>}
+          {(group.effectiveFrom || group.effectiveTo) && (
+            <p className="mt-0.5 text-[11px] text-ink-400">
+              Effective: {group.effectiveFrom || '—'} → {group.effectiveTo || 'ongoing'}
+            </p>
+          )}
+          {(group.descriptionEn || group.descriptionDv) && (
+            <p className="mt-1.5 text-sm text-ink-500">{pick(group.descriptionEn, group.descriptionDv)}</p>
+          )}
+        </div>
+        {canManage && (
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" onClick={onEdit} className={smallPrimary}>
+              <Pencil size={12} /> Edit group
+            </button>
+            <button type="button" onClick={onAddSlot} className={smallNeutral}>
+              <Plus size={12} /> Add post
+            </button>
+            <button type="button" onClick={onDelete} className={smallDanger} title="Delete this group (only when empty)">
+              <Trash2 size={12} />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {open && (
+        <div className="border-t border-ink-100 bg-sand-50/50 p-4">
+          {slots.length === 0 ? (
+            <p className="text-sm text-ink-500">No post slots in this group yet.</p>
+          ) : (
+            <ul className="space-y-2">
+              {slots.map((slot) => (
+                <SlotRow
+                  key={slot.id}
+                  slot={slot}
+                  group={group}
+                  canManage={canManage}
+                  historyOpen={slotActions.historyFor === slot.id}
+                  onToggleHistory={() => slotActions.onToggleHistory(slot.id)}
+                  onEdit={() => slotActions.onEditSlot(slot)}
+                  onAssign={() => slotActions.onAssign(slot)}
+                  onEnd={() => slot.currentAssignment && slotActions.onEnd(slot.currentAssignment)}
+                  onDelete={() => slotActions.onDeleteSlot(slot)}
+                />
+              ))}
+            </ul>
+          )}
+          {childrenGroups.length > 0 && (
+            <div className="mt-3 space-y-3 border-s-2 border-primary-100 ps-4">
+              {childrenGroups.map((child) => renderGroupNode(child, 1))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -529,10 +774,14 @@ function StructurePanel({ canManage }: { canManage: boolean }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [view, setView] = useState<'tree' | 'list'>('tree');
+  const [showInactive, setShowInactive] = useState(false);
+  const [groupOverrides, setGroupOverrides] = useState<Record<string, boolean>>({});
   const [unitForm, setUnitForm] = useState<{ mode: 'new' } | { mode: 'edit'; unit: OrgUnitRecord } | null>(null);
-  const [positionForm, setPositionForm] = useState<
-    { mode: 'new'; unitId?: string } | { mode: 'edit'; position: OrgPositionRecord } | null
+  const [groupForm, setGroupForm] = useState<
+    { mode: 'new'; unitId?: string } | { mode: 'edit'; group: OrgGroupRecord } | null
+  >(null);
+  const [slotForm, setSlotForm] = useState<
+    { mode: 'new'; group: OrgGroupRecord } | { mode: 'edit'; group: OrgGroupRecord; slot: OrgPositionRecord } | null
   >(null);
   const [assignFor, setAssignFor] = useState<OrgPositionRecord | null>(null);
   const [historyFor, setHistoryFor] = useState<string | null>(null);
@@ -560,7 +809,6 @@ function StructurePanel({ canManage }: { canManage: boolean }) {
     void load();
   }, [load]);
 
-  // Keep the assignment panel pointed at the refreshed position after reloads.
   useEffect(() => {
     if (!assignFor || !data) return;
     const fresh = data.positions.find((position) => position.id === assignFor.id);
@@ -568,25 +816,38 @@ function StructurePanel({ canManage }: { canManage: boolean }) {
   }, [data, assignFor]);
 
   const endAssignment = async (assignment: OrgAssignment) => {
-    if (!window.confirm(`End the assignment of ${assignment.personNameEn}? The position will become vacant.`)) return;
+    if (!window.confirm(`End the assignment of ${assignment.personNameEn}? The post will become vacant.`)) return;
     setError(null);
     setNotice(null);
     try {
       await adminApi.organisation.endAssignment(assignment.id);
-      setNotice(`${assignment.personNameEn}'s assignment ended. The position is now vacant.`);
+      setNotice(`${assignment.personNameEn}'s assignment ended. The post is now vacant.`);
       await load();
     } catch (err) {
       setError(errorMessage(err));
     }
   };
 
-  const removePosition = async (position: OrgPositionRecord) => {
-    if (!window.confirm('Delete this position? This cannot be undone.')) return;
+  const removeSlot = async (slot: OrgPositionRecord) => {
+    if (!window.confirm('Delete this post slot? This cannot be undone.')) return;
     setError(null);
     setNotice(null);
     try {
-      await adminApi.organisation.removePosition(position.id);
-      setNotice('Position deleted.');
+      await adminApi.organisation.removeSlot(slot.id);
+      setNotice('Post slot deleted.');
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
+  const removeGroup = async (group: OrgGroupRecord) => {
+    if (!window.confirm('Delete this position group and its empty post slots? This cannot be undone.')) return;
+    setError(null);
+    setNotice(null);
+    try {
+      await adminApi.organisation.removeGroup(group.id);
+      setNotice('Position group deleted.');
       await load();
     } catch (err) {
       setError(errorMessage(err));
@@ -594,7 +855,7 @@ function StructurePanel({ canManage }: { canManage: boolean }) {
   };
 
   const removeUnit = async (unit: OrgUnitRecord) => {
-    if (!window.confirm('Delete this unit? Units with positions or sub-units cannot be deleted.')) return;
+    if (!window.confirm('Delete this unit? Units with position groups or sub-units cannot be deleted.')) return;
     setError(null);
     setNotice(null);
     try {
@@ -618,78 +879,171 @@ function StructurePanel({ canManage }: { canManage: boolean }) {
   }
 
   const units = [...data.units].sort((a, b) => a.sortOrder - b.sortOrder || a.nameEn.localeCompare(b.nameEn));
-  const positions = [...data.positions].sort((a, b) => a.sortOrder - b.sortOrder || a.titleEn.localeCompare(b.titleEn));
-  const positionsById = new Map(positions.map((position) => [position.id, position]));
-  const childCount = new Map<string, number>();
-  for (const position of positions) {
-    if (position.reportsToPositionId) {
-      childCount.set(position.reportsToPositionId, (childCount.get(position.reportsToPositionId) ?? 0) + 1);
-    }
+  const activeUnits = units.filter((unit) => unit.isActive);
+  const inactiveUnits = units.filter((unit) => !unit.isActive);
+  const groups = [...data.groups].sort((a, b) => a.sortOrder - b.sortOrder || a.titleEn.localeCompare(b.titleEn));
+  const groupById = new Map(groups.map((group) => [group.id, group]));
+  const slotsByGroup = new Map<string, OrgPositionRecord[]>();
+  for (const slot of data.positions) {
+    const list = slotsByGroup.get(slot.groupId) ?? [];
+    list.push(slot);
+    slotsByGroup.set(slot.groupId, list);
+  }
+  for (const list of slotsByGroup.values()) {
+    list.sort((a, b) => a.postNumber - b.postNumber || a.code?.localeCompare(b.code ?? '') || 0);
+  }
+  const groupsByUnit = new Map<string, OrgGroupRecord[]>();
+  for (const group of groups) {
+    const list = groupsByUnit.get(group.unitId) ?? [];
+    list.push(group);
+    groupsByUnit.set(group.unitId, list);
+  }
+  const childUnitsByParent = new Map<string, OrgUnitRecord[]>();
+  for (const unit of units) {
+    if (!unit.parentId) continue;
+    const list = childUnitsByParent.get(unit.parentId) ?? [];
+    list.push(unit);
+    childUnitsByParent.set(unit.parentId, list);
   }
 
-  const reportsToTitle = (position: OrgPositionRecord): string | undefined => {
-    if (!position.reportsToPositionId) return undefined;
-    const parent = positionsById.get(position.reportsToPositionId);
-    return parent ? pick(parent.titleEn, parent.titleDv) : undefined;
+  const toggleGroup = (id: string) => {
+    const group = groupById.get(id);
+    const current = groupOverrides[id] ?? group?.isActive ?? false;
+    setGroupOverrides((state) => ({ ...state, [id]: !current }));
   };
 
-  const renderPosition = (position: OrgPositionRecord) => (
-    <AdminPositionCard
-      key={position.id}
-      position={position}
-      canManage={canManage}
-      canDelete={position.assignments.length === 0 && (childCount.get(position.id) ?? 0) === 0}
-      historyOpen={historyFor === position.id}
-      reportsToTitle={reportsToTitle(position)}
-      onToggleHistory={() => setHistoryFor((current) => (current === position.id ? null : position.id))}
-      onEdit={() => setPositionForm({ mode: 'edit', position })}
-      onAssign={() => setAssignFor(position)}
-      onEnd={() => position.currentAssignment && void endAssignment(position.currentAssignment)}
-      onDelete={() => void removePosition(position)}
-    />
-  );
+  const slotActions = {
+    historyFor,
+    onToggleHistory: (id: string) => setHistoryFor((current) => (current === id ? null : id)),
+    onEditSlot: (slot: OrgPositionRecord) => {
+      const group = groupById.get(slot.groupId);
+      if (group) setSlotForm({ mode: 'edit', group, slot });
+    },
+    onAssign: (slot: OrgPositionRecord) => setAssignFor(slot),
+    onEnd: (assignment: OrgAssignment) => void endAssignment(assignment),
+    onDeleteSlot: (slot: OrgPositionRecord) => void removeSlot(slot),
+  };
 
-  const renderTreeBranch = (position: OrgPositionRecord, childrenByParent: Map<string, OrgPositionRecord[]>, nested: boolean) => {
-    const children = childrenByParent.get(position.id) ?? [];
+  const renderUnitGroups = (unit: OrgUnitRecord) => {
+    const ownGroups = groupsByUnit.get(unit.id) ?? [];
+    const ownIds = new Set(ownGroups.map((group) => group.id));
+    const childrenByParent = new Map<string, OrgGroupRecord[]>();
+    const roots: OrgGroupRecord[] = [];
+    for (const group of ownGroups) {
+      if (group.reportsToGroupId && ownIds.has(group.reportsToGroupId)) {
+        const list = childrenByParent.get(group.reportsToGroupId) ?? [];
+        list.push(group);
+        childrenByParent.set(group.reportsToGroupId, list);
+      } else {
+        roots.push(group);
+      }
+    }
+    const renderNode = (group: OrgGroupRecord, depth: number): React.ReactNode => {
+      const children = childrenByParent.get(group.id) ?? [];
+      const parent = group.reportsToGroupId ? groupById.get(group.reportsToGroupId) : undefined;
+      return (
+        <div key={group.id} className={depth > 0 ? 'border-s-2 border-primary-100 ps-4' : ''}>
+          <GroupCard
+            group={group}
+            slots={slotsByGroup.get(group.id) ?? []}
+            canManage={canManage}
+            reportsToTitle={parent ? pick(parent.titleEn, parent.titleDv) : undefined}
+            childrenGroups={children}
+            groupOverrides={groupOverrides}
+            onToggleGroup={toggleGroup}
+            renderGroupNode={renderNode}
+            onEdit={() => setGroupForm({ mode: 'edit', group })}
+            onAddSlot={() => setSlotForm({ mode: 'new', group })}
+            onDelete={() => void removeGroup(group)}
+            slotActions={slotActions}
+          />
+        </div>
+      );
+    };
     return (
-      <li key={position.id} className={nested ? 'org-branch' : ''}>
-        {renderPosition(position)}
-        {children.length > 0 && (
-          <ul className="ms-5 mt-3 space-y-3 border-s-2 border-primary-200 ps-5">
-            {children.map((child) => renderTreeBranch(child, childrenByParent, true))}
-          </ul>
+      <div className="mt-4 space-y-3">
+        {roots.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-ink-200 bg-white/70 px-4 py-3 text-sm text-ink-500">
+            No position groups in this unit yet.
+          </p>
+        ) : (
+          roots.map((group) => renderNode(group, 0))
         )}
-      </li>
+      </div>
+    );
+  };
+
+  const renderUnit = (unit: OrgUnitRecord) => {
+    const ownGroups = groupsByUnit.get(unit.id) ?? [];
+    const childUnits = childUnitsByParent.get(unit.id) ?? [];
+    const groupApproved = (group: OrgGroupRecord) => group.approvedQuantity;
+    const ownEstablishment = ownGroups.filter((group) => group.countsInEstablishment).reduce((sum, group) => sum + groupApproved(group), 0);
+    const ownLeadership = ownGroups.filter((group) => !group.countsInEstablishment).reduce((sum, group) => sum + groupApproved(group), 0);
+    return (
+      <section key={unit.id} className={`rounded-3xl border p-4 sm:p-5 ${unit.isActive ? 'border-ink-100 bg-sand-50/70' : 'border-ink-200 bg-ink-50/60'}`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary-700 text-white">
+              <Building2 size={18} />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-display text-lg font-bold leading-snug text-ink-900">{pick(unit.nameEn, unit.nameDv)}</h3>
+                {unit.code && <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-ink-500">{unit.code}</span>}
+                <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-ink-500">
+                  {UNIT_KIND_LABEL[unit.kind] ?? unit.kind}
+                </span>
+                {!unit.isActive && <span className="rounded-full bg-ink-200 px-2 py-0.5 text-[10px] font-semibold text-ink-700">Inactive</span>}
+              </div>
+              {(unit.descriptionEn || unit.descriptionDv) && (
+                <p className="mt-1 text-sm text-ink-500">{pick(unit.descriptionEn, unit.descriptionDv)}</p>
+              )}
+              <p className="mt-1 text-xs text-ink-500">
+                {ownGroups.length} groups · {ownEstablishment} establishment posts
+                {ownLeadership > 0 ? ` · ${ownLeadership} leadership role(s) outside count` : ''}
+                {childUnits.length > 0 ? ` · ${childUnits.length} sub-unit(s)` : ''}
+              </p>
+            </div>
+          </div>
+          {canManage && (
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" onClick={() => setGroupForm({ mode: 'new', unitId: unit.id })} className={smallPrimary}>
+                <Plus size={12} /> Position group
+              </button>
+              <button type="button" onClick={() => setUnitForm({ mode: 'edit', unit })} className={smallNeutral}>
+                <Pencil size={12} /> Edit
+              </button>
+              <button type="button" onClick={() => void removeUnit(unit)} className={smallDanger}>
+                <Trash2 size={12} />
+              </button>
+            </div>
+          )}
+        </div>
+        {unit.isActive && renderUnitGroups(unit)}
+        {!unit.isActive && (
+          <div className="mt-3 flex flex-wrap gap-2 text-xs text-ink-500">
+            {ownGroups.length > 0 && (
+              <span>
+                Preserved groups: {ownGroups.length} · posts: {ownGroups.reduce((sum, group) => sum + group.approvedQuantity, 0)}
+              </span>
+            )}
+            {ownGroups.slice(0, 6).map((group) => (
+              <button key={group.id} type="button" onClick={() => setGroupForm({ mode: 'edit', group })} className={smallNeutral}>
+                {pick(group.titleEn, group.titleDv)}
+              </button>
+            ))}
+            {ownGroups.length > 6 && <span>+{ownGroups.length - 6} more (open the group via edit in the list below)</span>}
+          </div>
+        )}
+      </section>
     );
   };
 
   return (
     <div className="mt-4 space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-full bg-ink-100 p-1" role="group" aria-label="Working structure view">
-          <button
-            type="button"
-            onClick={() => setView('tree')}
-            aria-pressed={view === 'tree'}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium ${
-              view === 'tree' ? 'bg-white text-primary-800 shadow-card' : 'text-ink-600 hover:text-ink-900'
-            }`}
-          >
-            <Network size={14} /> Tree view
-          </button>
-          <button
-            type="button"
-            onClick={() => setView('list')}
-            aria-pressed={view === 'list'}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium ${
-              view === 'list' ? 'bg-white text-primary-800 shadow-card' : 'text-ink-600 hover:text-ink-900'
-            }`}
-          >
-            <List size={14} /> List view
-          </button>
-        </div>
         <span className="text-xs text-ink-500">
-          {data.stats.units} units · {data.stats.positions} positions · {data.stats.filled} filled · {data.stats.vacant} vacant
+          {data.stats.units} units · {data.stats.groups} groups · {statsLine(data.stats)}
         </span>
         {canManage && (
           <div className="ms-auto flex flex-wrap gap-2">
@@ -698,12 +1052,12 @@ function StructurePanel({ canManage }: { canManage: boolean }) {
             </button>
             <button
               type="button"
-              onClick={() => setPositionForm({ mode: 'new' })}
-              disabled={units.length === 0}
-              title={units.length === 0 ? 'Add a unit first' : undefined}
+              onClick={() => setGroupForm({ mode: 'new' })}
+              disabled={activeUnits.length === 0}
+              title={activeUnits.length === 0 ? 'Add a unit first' : undefined}
               className={primaryButton}
             >
-              <Plus size={15} /> Add position
+              <Plus size={15} /> Add position group
             </button>
           </div>
         )}
@@ -730,16 +1084,29 @@ function StructurePanel({ canManage }: { canManage: boolean }) {
         />
       )}
 
-      {positionForm && (
-        <PositionForm
-          initial={positionForm.mode === 'edit' ? positionForm.position : null}
-          defaultUnitId={positionForm.mode === 'new' ? positionForm.unitId : undefined}
+      {groupForm && (
+        <GroupForm
+          initial={groupForm.mode === 'edit' ? groupForm.group : null}
+          defaultUnitId={groupForm.mode === 'new' ? groupForm.unitId : undefined}
           units={data.units}
-          positions={data.positions}
-          onCancel={() => setPositionForm(null)}
+          groups={data.groups}
+          onCancel={() => setGroupForm(null)}
           onSaved={() => {
-            setPositionForm(null);
-            setNotice('Position saved.');
+            setGroupForm(null);
+            setNotice('Position group saved.');
+            void load();
+          }}
+        />
+      )}
+
+      {slotForm && (
+        <SlotForm
+          initial={slotForm.mode === 'edit' ? slotForm.slot : null}
+          group={slotForm.group}
+          onCancel={() => setSlotForm(null)}
+          onSaved={() => {
+            setSlotForm(null);
+            setNotice(slotForm.mode === 'edit' ? 'Post slot saved.' : 'Post slot added.');
             void load();
           }}
         />
@@ -747,7 +1114,7 @@ function StructurePanel({ canManage }: { canManage: boolean }) {
 
       {assignFor && (
         <AssignmentForm
-          position={assignFor}
+          slot={assignFor}
           people={people}
           onCancel={() => setAssignFor(null)}
           onSaved={() => {
@@ -758,96 +1125,36 @@ function StructurePanel({ canManage }: { canManage: boolean }) {
         />
       )}
 
-      {units.length === 0 && (
+      {activeUnits.length === 0 && (
         <div className="rounded-2xl border border-dashed border-ink-200 bg-white px-5 py-10 text-center text-sm text-ink-500 shadow-card">
-          No units yet. {canManage ? 'Use “Add unit” to create the first unit of the organisation.' : ''}
+          No active units yet. {canManage ? 'Use “Add unit” to create the root organisation.' : ''}
         </div>
       )}
 
-      {units.length > 0 &&
-        view === 'tree' &&
-        units.map((unit) => {
-          const own = positions.filter((position) => position.unitId === unit.id);
-          const ownIds = new Set(own.map((position) => position.id));
-          const childrenByParent = new Map<string, OrgPositionRecord[]>();
-          const roots: OrgPositionRecord[] = [];
-          for (const position of own) {
-            if (position.reportsToPositionId && ownIds.has(position.reportsToPositionId)) {
-              const list = childrenByParent.get(position.reportsToPositionId) ?? [];
-              list.push(position);
-              childrenByParent.set(position.reportsToPositionId, list);
-            } else {
-              roots.push(position);
-            }
-          }
-          return (
-            <section key={unit.id} className="rounded-3xl border border-ink-100 bg-sand-50/70 p-4 sm:p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="flex min-w-0 items-start gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary-700 text-white">
-                    <Building2 size={18} />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-display text-lg font-bold leading-snug text-ink-900">{pick(unit.nameEn, unit.nameDv)}</h3>
-                      {unit.code && <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-ink-500">{unit.code}</span>}
-                      <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-ink-500">
-                        {UNIT_KIND_LABEL[unit.kind] ?? unit.kind}
-                      </span>
-                      {!unit.isActive && (
-                        <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[10px] font-semibold text-ink-600">Inactive</span>
-                      )}
-                    </div>
-                    {(unit.descriptionEn || unit.descriptionDv) && (
-                      <p className="mt-1 text-sm text-ink-500">{pick(unit.descriptionEn, unit.descriptionDv)}</p>
-                    )}
-                  </div>
-                </div>
-                {canManage && (
-                  <div className="flex flex-wrap gap-1.5">
-                    <button type="button" onClick={() => setPositionForm({ mode: 'new', unitId: unit.id })} className={smallPrimary}>
-                      <Plus size={12} /> Position
-                    </button>
-                    <button type="button" onClick={() => setUnitForm({ mode: 'edit', unit })} className={smallNeutral}>
-                      <Pencil size={12} /> Edit
-                    </button>
-                    <button type="button" onClick={() => void removeUnit(unit)} className={smallDanger}>
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                )}
-              </div>
+      <div className="space-y-4">{activeUnits.map(renderUnit)}</div>
 
-              {own.length === 0 ? (
-                <p className="mt-4 rounded-2xl border border-dashed border-ink-200 bg-white/70 px-4 py-3 text-sm text-ink-500">
-                  No positions in this unit yet.
-                </p>
-              ) : (
-                <ul className="mt-4 space-y-3">
-                  {roots.map((position) => renderTreeBranch(position, childrenByParent, false))}
-                </ul>
-              )}
-            </section>
-          );
-        })}
-
-      {units.length > 0 && view === 'list' && (
-        <div className="space-y-4">
-          {units.map((unit) => {
-            const own = positions.filter((position) => position.unitId === unit.id);
-            if (own.length === 0) return null;
-            return (
-              <section key={unit.id} className="rounded-3xl border border-ink-100 bg-white p-4 shadow-card sm:p-5">
-                <h3 className="font-display text-base font-bold text-ink-900">{pick(unit.nameEn, unit.nameDv)}</h3>
-                <ul className="mt-3 space-y-2">{own.map((position) => <li key={position.id}>{renderPosition(position)}</li>)}</ul>
-              </section>
-            );
-          })}
+      {inactiveUnits.length > 0 && (
+        <div className="rounded-2xl border border-ink-200 bg-white p-4 shadow-card sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-base font-bold text-ink-900">Inactive / archived units ({inactiveUnits.length})</h3>
+              <p className="mt-1 text-xs leading-relaxed text-ink-500">
+                Preserved records are never deleted automatically. They remain available here with their assignment history;
+                reactivate a group or unit to reuse it in the working structure.
+              </p>
+            </div>
+            <button type="button" onClick={() => setShowInactive((value) => !value)} className={smallNeutral}>
+              {showInactive ? 'Hide inactive units' : 'Show inactive units'}
+            </button>
+          </div>
+          {showInactive && <div className="mt-4 space-y-4">{inactiveUnits.map(renderUnit)}</div>}
         </div>
       )}
     </div>
   );
 }
+
+// ---------- Forms ----------
 
 function UnitForm({
   initial,
@@ -867,7 +1174,7 @@ function UnitForm({
     nameDv: initial?.nameDv ?? '',
     descriptionEn: initial?.descriptionEn ?? '',
     descriptionDv: initial?.descriptionDv ?? '',
-    kind: initial?.kind ?? 'department',
+    kind: initial?.kind ?? 'unit',
     parentId: initial?.parentId ?? null,
     sortOrder: initial?.sortOrder ?? 0,
     isActive: initial?.isActive ?? true,
@@ -876,7 +1183,6 @@ function UnitForm({
   const [error, setError] = useState<string | null>(null);
   const update = <K extends keyof OrgUnitInput>(key: K, value: OrgUnitInput[K]) => setForm((current) => ({ ...current, [key]: value }));
 
-  // Exclude the unit itself and any of its descendants from the parent picker.
   const excluded = useMemo(() => {
     const set = new Set<string>();
     if (!initial) return set;
@@ -925,7 +1231,7 @@ function UnitForm({
       />
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Code (optional)">
-          <input dir="ltr" value={form.code} onChange={(e) => update('code', e.target.value)} className={inputClass} placeholder="COUNCIL" />
+          <input dir="ltr" value={form.code} onChange={(e) => update('code', e.target.value)} className={inputClass} placeholder="COUNCIL-ROOT" />
         </Field>
         <SelectField
           label="Unit type"
@@ -944,7 +1250,7 @@ function UnitForm({
         />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Sort order">
+        <Field label="Sort order" hint="Lower numbers appear first among siblings.">
           <input type="number" min={0} value={form.sortOrder} onChange={(e) => update('sortOrder', Number(e.target.value) || 0)} className={inputClass} />
         </Field>
         <label className="flex items-center gap-2 self-end pb-2 text-sm text-ink-700">
@@ -960,24 +1266,24 @@ function UnitForm({
   );
 }
 
-function PositionForm({
+function GroupForm({
   initial,
   defaultUnitId,
   units,
-  positions,
+  groups,
   onSaved,
   onCancel,
 }: {
-  initial: OrgPositionRecord | null;
+  initial: OrgGroupRecord | null;
   defaultUnitId?: string;
   units: OrgUnitRecord[];
-  positions: OrgPositionRecord[];
+  groups: OrgGroupRecord[];
   onSaved: () => void;
   onCancel: () => void;
 }) {
   const { t, pick } = useLang();
-  const [form, setForm] = useState<OrgPositionInput>({
-    unitId: initial?.unitId ?? defaultUnitId ?? units[0]?.id ?? '',
+  const [form, setForm] = useState<OrgGroupInput>({
+    unitId: initial?.unitId ?? defaultUnitId ?? units.find((unit) => unit.isActive)?.id ?? units[0]?.id ?? '',
     code: initial?.code ?? '',
     titleEn: initial?.titleEn ?? '',
     titleDv: initial?.titleDv ?? '',
@@ -985,25 +1291,30 @@ function PositionForm({
     descriptionDv: initial?.descriptionDv ?? '',
     category: initial?.category ?? 'officer',
     isLeadership: initial?.isLeadership ?? false,
-    reportsToPositionId: initial?.reportsToPositionId ?? null,
+    countsInEstablishment: initial?.countsInEstablishment ?? true,
+    gradeRange: initial?.gradeRange ?? '',
+    employmentType: initial?.employmentType ?? 'permanent',
+    reportsToGroupId: initial?.reportsToGroupId ?? null,
+    effectiveFrom: initial?.effectiveFrom ?? '',
+    effectiveTo: initial?.effectiveTo ?? '',
     sortOrder: initial?.sortOrder ?? 0,
     isActive: initial?.isActive ?? true,
+    approvedQuantity: initial?.approvedQuantity ?? 1,
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const update = <K extends keyof OrgPositionInput>(key: K, value: OrgPositionInput[K]) => setForm((current) => ({ ...current, [key]: value }));
+  const update = <K extends keyof OrgGroupInput>(key: K, value: OrgGroupInput[K]) => setForm((current) => ({ ...current, [key]: value }));
 
-  // Exclude the position itself and everything that reports up to it.
   const excluded = useMemo(() => {
     const set = new Set<string>();
     if (!initial) return set;
     set.add(initial.id);
-    const childrenMap = new Map<string, OrgPositionRecord[]>();
-    for (const position of positions) {
-      if (!position.reportsToPositionId) continue;
-      const list = childrenMap.get(position.reportsToPositionId) ?? [];
-      list.push(position);
-      childrenMap.set(position.reportsToPositionId, list);
+    const childrenMap = new Map<string, OrgGroupRecord[]>();
+    for (const group of groups) {
+      if (!group.reportsToGroupId) continue;
+      const list = childrenMap.get(group.reportsToGroupId) ?? [];
+      list.push(group);
+      childrenMap.set(group.reportsToGroupId, list);
     }
     const walk = (id: string) => {
       for (const child of childrenMap.get(id) ?? []) {
@@ -1015,17 +1326,21 @@ function PositionForm({
     };
     walk(initial.id);
     return set;
-  }, [initial, positions]);
-
-  const unitById = useMemo(() => new Map(units.map((unit) => [unit.id, unit])), [units]);
+  }, [initial, groups]);
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setSaving(true);
     setError(null);
     try {
-      if (initial) await adminApi.organisation.updatePosition(initial.id, form);
-      else await adminApi.organisation.createPosition(form);
+      const payload: OrgGroupInput = {
+        ...form,
+        code: form.code.trim(),
+        effectiveFrom: form.effectiveFrom.trim(),
+        effectiveTo: form.effectiveTo.trim(),
+      };
+      if (initial) await adminApi.organisation.updateGroup(initial.id, payload);
+      else await adminApi.organisation.createGroup(payload);
       onSaved();
     } catch (err) {
       setError(errorMessage(err));
@@ -1036,14 +1351,14 @@ function PositionForm({
   return (
     <form onSubmit={submit} className="space-y-4 rounded-2xl border border-primary-200 bg-white p-5 shadow-card sm:p-6">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="font-display text-base font-bold text-ink-900">{initial ? 'Edit position' : 'New position'}</h3>
+        <h3 className="font-display text-base font-bold text-ink-900">{initial ? 'Edit position group' : 'New position group'}</h3>
         <button type="button" onClick={onCancel} className="text-sm font-medium text-ink-500 hover:text-ink-900">
           {t('admin.cancel')}
         </button>
       </div>
       <BilingualField label="Position title" en={form.titleEn} dv={form.titleDv} onEnChange={(v) => update('titleEn', v)} onDvChange={(v) => update('titleDv', v)} />
       <BilingualField
-        label="Role description"
+        label="Description"
         en={form.descriptionEn}
         dv={form.descriptionDv}
         onEnChange={(v) => update('descriptionEn', v)}
@@ -1057,46 +1372,93 @@ function PositionForm({
           label="Unit"
           value={form.unitId}
           onChange={(v) => update('unitId', v)}
-          options={units.map((unit) => ({ value: unit.id, label: pick(unit.nameEn, unit.nameDv) }))}
+          options={units.map((unit) => ({
+            value: unit.id,
+            label: `${pick(unit.nameEn, unit.nameDv)}${unit.isActive ? '' : ' (inactive)'}`,
+          }))}
         />
+        <Field label="Group code (optional)" hint="Used to generate post references such as FIN-01.">
+          <input dir="ltr" value={form.code} onChange={(e) => update('code', e.target.value)} className={inputClass} placeholder="GRP-FINANCE" />
+        </Field>
         <SelectField
           label="Category"
           value={form.category}
           onChange={(v) => update('category', v as OrgPositionCategory)}
           options={CATEGORIES.map((category) => ({ value: category, label: CATEGORY_LABEL[category] }))}
         />
-        <Field label="Code (optional)">
-          <input dir="ltr" value={form.code} onChange={(e) => update('code', e.target.value)} className={inputClass} placeholder="PRES-01" />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field label="Grade / salary scale" hint="For example MS2/MS1, GS3 to MS2 or CS9-2.">
+          <input dir="ltr" value={form.gradeRange} onChange={(e) => update('gradeRange', e.target.value)} className={inputClass} placeholder="MS2/MS1" />
+        </Field>
+        <SelectField
+          label="Employment type"
+          value={form.employmentType}
+          onChange={(v) => update('employmentType', v as OrgEmploymentType)}
+          options={EMPLOYMENT_TYPES.map((type) => ({ value: type, label: EMPLOYMENT_LABEL[type] }))}
+        />
+        <Field label="Approved quantity" hint="Number of individual post slots. Reducing is blocked while posts are occupied.">
+          <input
+            type="number"
+            min={1}
+            max={500}
+            value={form.approvedQuantity}
+            onChange={(e) => update('approvedQuantity', Math.max(1, Number(e.target.value) || 1))}
+            className={inputClass}
+          />
         </Field>
       </div>
-      <SelectField
-        label="Reports to"
-        value={form.reportsToPositionId ?? ''}
-        onChange={(v) => update('reportsToPositionId', v || null)}
-        options={[
-          { value: '', label: '— Top of the structure —' },
-          ...positions
-            .filter((position) => !excluded.has(position.id))
-            .map((position) => ({
-              value: position.id,
-              label: `${pick(unitById.get(position.unitId)?.nameEn ?? '', unitById.get(position.unitId)?.nameDv ?? '')} · ${pick(position.titleEn, position.titleDv)}`,
-            })),
-        ]}
-      />
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Sort order">
+        <SelectField
+          label="Reports to"
+          value={form.reportsToGroupId ?? ''}
+          onChange={(v) => update('reportsToGroupId', v || null)}
+          options={[
+            { value: '', label: '— Top of the structure —' },
+            ...groups
+              .filter((group) => !excluded.has(group.id))
+              .map((group) => ({
+                value: group.id,
+                label: `${group.unitNameEn} · ${pick(group.titleEn, group.titleDv)}${group.isActive ? '' : ' (inactive)'}`,
+              })),
+          ]}
+        />
+        <Field label="Sort order" hint="Order within the unit and sibling groups.">
           <input type="number" min={0} value={form.sortOrder} onChange={(e) => update('sortOrder', Number(e.target.value) || 0)} className={inputClass} />
         </Field>
-        <div className="flex flex-col justify-end gap-2 pb-1 text-sm text-ink-700">
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={form.isLeadership} onChange={(e) => update('isLeadership', e.target.checked)} className="h-4 w-4 rounded border-ink-300 text-primary-700" />
-            Leadership position (featured at the top of the public chart)
-          </label>
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={form.isActive} onChange={(e) => update('isActive', e.target.checked)} className="h-4 w-4 rounded border-ink-300 text-primary-700" />
-            Active (shown on the public chart)
-          </label>
-        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Effective from (optional)">
+          <input type="date" value={form.effectiveFrom} onChange={(e) => update('effectiveFrom', e.target.value)} className={inputClass} />
+        </Field>
+        <Field label="Effective to (optional)">
+          <input type="date" value={form.effectiveTo} onChange={(e) => update('effectiveTo', e.target.value)} className={inputClass} />
+        </Field>
+      </div>
+      <div className="space-y-2 rounded-xl bg-ink-50 px-3 py-3 text-sm text-ink-700">
+        <label className="flex items-start gap-2">
+          <input type="checkbox" checked={form.isLeadership} onChange={(e) => update('isLeadership', e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-ink-300 text-primary-700" />
+          <span>
+            <span className="font-medium">Leadership position</span>
+            <span className="block text-xs text-ink-500">Featured as the unit head and shown as a leadership role on the public chart.</span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2">
+          <input type="checkbox" checked={form.countsInEstablishment} onChange={(e) => update('countsInEstablishment', e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-ink-300 text-primary-700" />
+          <span>
+            <span className="font-medium">Counts toward the approved establishment total</span>
+            <span className="block text-xs text-ink-500">
+              Turn off for leadership roles tracked outside the establishment count (for example the Secretary General or Section head),
+              as in the supplied 45-post establishment.
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2">
+          <input type="checkbox" checked={form.isActive} onChange={(e) => update('isActive', e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-ink-300 text-primary-700" />
+          <span>
+            <span className="font-medium">Active (included in the published chart)</span>
+          </span>
+        </label>
       </div>
       <Notice error={error} />
       <button type="submit" disabled={saving} className={primaryButton}>
@@ -1106,21 +1468,113 @@ function PositionForm({
   );
 }
 
+function SlotForm({
+  initial,
+  group,
+  onSaved,
+  onCancel,
+}: {
+  initial: OrgPositionRecord | null;
+  group: OrgGroupRecord;
+  onSaved: () => void;
+  onCancel: () => void;
+}) {
+  const { t, pick } = useLang();
+  const [form, setForm] = useState<OrgSlotInput>({
+    code: initial?.code ?? '',
+    grade: initial?.grade ?? '',
+    employmentType: initial?.employmentType ?? group.employmentType,
+    effectiveFrom: initial?.effectiveFrom ?? '',
+    effectiveTo: initial?.effectiveTo ?? '',
+    sortOrder: initial?.sortOrder ?? group.sortOrder,
+    isActive: initial?.isActive ?? true,
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const update = <K extends keyof OrgSlotInput>(key: K, value: OrgSlotInput[K]) => setForm((current) => ({ ...current, [key]: value }));
+
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      if (initial) await adminApi.organisation.updateSlot(initial.id, form);
+      else await adminApi.organisation.addSlot(group.id, form);
+      onSaved();
+    } catch (err) {
+      setError(errorMessage(err));
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-4 rounded-2xl border border-primary-200 bg-white p-5 shadow-card sm:p-6">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h3 className="font-display text-base font-bold text-ink-900">{initial ? 'Edit post slot' : 'Add post slot'}</h3>
+          <p className="mt-0.5 text-sm text-ink-500">
+            {pick(group.titleEn, group.titleDv)}
+            {initial ? ` · Post ${String(initial.postNumber).padStart(2, '0')}` : ''}
+          </p>
+        </div>
+        <button type="button" onClick={onCancel} className="text-sm font-medium text-ink-500 hover:text-ink-900">
+          {t('admin.cancel')}
+        </button>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field label="Post reference (optional)" hint="Leave blank to use the group code and post number.">
+          <input dir="ltr" value={form.code} onChange={(e) => update('code', e.target.value)} className={inputClass} placeholder="GRP-01" />
+        </Field>
+        <Field label="Grade (optional)" hint="Overrides the group grade range for this individual post.">
+          <input dir="ltr" value={form.grade} onChange={(e) => update('grade', e.target.value)} className={inputClass} placeholder={group.gradeRange || 'MS1'} />
+        </Field>
+        <SelectField
+          label="Employment type"
+          value={form.employmentType}
+          onChange={(v) => update('employmentType', v as OrgEmploymentType)}
+          options={EMPLOYMENT_TYPES.map((type) => ({ value: type, label: EMPLOYMENT_LABEL[type] }))}
+        />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field label="Effective from (optional)">
+          <input type="date" value={form.effectiveFrom} onChange={(e) => update('effectiveFrom', e.target.value)} className={inputClass} />
+        </Field>
+        <Field label="Effective to (optional)">
+          <input type="date" value={form.effectiveTo} onChange={(e) => update('effectiveTo', e.target.value)} className={inputClass} />
+        </Field>
+        <Field label="Sort order">
+          <input type="number" min={0} value={form.sortOrder} onChange={(e) => update('sortOrder', Number(e.target.value) || 0)} className={inputClass} />
+        </Field>
+      </div>
+      <label className="flex items-center gap-2 text-sm text-ink-700">
+        <input type="checkbox" checked={form.isActive} onChange={(e) => update('isActive', e.target.checked)} className="h-4 w-4 rounded border-ink-300 text-primary-700" />
+        Active post slot (counted in the approved quantity and shown publicly when published)
+      </label>
+      <Notice error={error} />
+      <button type="submit" disabled={saving} className={primaryButton}>
+        {saving ? t('admin.saving') : initial ? t('admin.save') : 'Add post'}
+      </button>
+    </form>
+  );
+}
+
 function AssignmentForm({
-  position,
+  slot,
   people,
   onSaved,
   onCancel,
 }: {
-  position: OrgPositionRecord;
+  slot: OrgPositionRecord;
   people: Person[];
   onSaved: () => void;
   onCancel: () => void;
 }) {
   const { t, pick } = useLang();
-  const current = position.currentAssignment;
+  const current = slot.currentAssignment;
   const [personId, setPersonId] = useState('');
-  const [assignmentType, setAssignmentType] = useState<OrgAssignmentType>('permanent');
+  const [assignmentType, setAssignmentType] = useState<OrgAssignmentType>(
+    slot.category === 'governance' ? 'elected' : 'permanent'
+  );
   const [startDate, setStartDate] = useState(todayIso());
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
@@ -1137,7 +1591,7 @@ function AssignmentForm({
     setSaving(true);
     setError(null);
     try {
-      await adminApi.organisation.assign(position.id, { personId, assignmentType, startDate, notes, replace: Boolean(current) });
+      await adminApi.organisation.assign(slot.id, { personId, assignmentType, startDate, notes, replace: Boolean(current) });
       onSaved();
     } catch (err) {
       setError(errorMessage(err));
@@ -1149,7 +1603,8 @@ function AssignmentForm({
     <form onSubmit={submit} className="space-y-4 rounded-2xl border border-primary-200 bg-white p-5 shadow-card sm:p-6">
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-display text-base font-bold text-ink-900">
-          {current ? 'Replace holder' : 'Assign person'} · {pick(position.titleEn, position.titleDv)}
+          {current ? 'Replace holder' : 'Assign person'} · {pick(slot.groupTitleEn, slot.groupTitleDv)} · Post{' '}
+          {String(slot.postNumber).padStart(2, '0')}
         </h3>
         <button type="button" onClick={onCancel} className="text-sm font-medium text-ink-500 hover:text-ink-900">
           {t('admin.cancel')}
@@ -1173,7 +1628,7 @@ function AssignmentForm({
           ]}
         />
         <SelectField
-          label="Assignment type"
+          label="Assignment / membership type"
           value={assignmentType}
           onChange={(v) => setAssignmentType(v as OrgAssignmentType)}
           options={ASSIGNMENT_TYPES.map((type) => ({ value: type, label: ASSIGNMENT_LABEL[type] }))}
@@ -1187,7 +1642,7 @@ function AssignmentForm({
           <input value={notes} onChange={(e) => setNotes(e.target.value)} className={inputClass} placeholder="Optional" />
         </Field>
       </div>
-      <p className="text-xs text-ink-500">A person cannot be assigned to this position while they already hold it. Use the People tab to add people and photos.</p>
+      <p className="text-xs text-ink-500">A post can have one current holder; replacing a holder preserves the previous assignment in history. Use the People tab to add people and photos.</p>
       <Notice error={error} />
       <button type="submit" disabled={saving} className={primaryButton}>
         {saving ? t('admin.saving') : current ? 'Replace current holder' : 'Assign person'}
@@ -1300,8 +1755,8 @@ function VersionsPanel({ canManage, canApprove }: { canManage: boolean; canAppro
         <div className="rounded-2xl border border-ink-100 bg-white p-5 shadow-card sm:p-6">
           <h3 className="font-display text-base font-bold text-ink-900">Save draft snapshot</h3>
           <p className="mt-1 text-sm text-ink-500">
-            Captures the current working structure (units, positions and current holders) into the open draft. The public
-            site does not change until a reviewer approves and publishes the version.
+            Captures the current working structure (units, position groups, post slots and current holders) into the open draft.
+            The public site does not change until a reviewer approves and publishes the version.
           </p>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <Field label="Title (English)">
@@ -1351,23 +1806,18 @@ function VersionsPanel({ canManage, canApprove }: { canManage: boolean; canAppro
               {version.createdByName && <span>Created by {version.createdByName}</span>}
               {version.submittedAt && (
                 <span>
-                  {version.status === 'submitted' ? 'Submitted' : 'Submitted'} by {version.submittedByName || '—'} on {formatDate(version.submittedAt)}
+                  Submitted by {version.submittedByName || '—'} on {formatDate(version.submittedAt)}
                 </span>
               )}
               {version.approvedAt && (
                 <span>
-                  {version.status === 'published' ? 'Approved' : 'Approved'} by {version.approvedByName || '—'} on {formatDate(version.approvedAt)}
+                  Approved by {version.approvedByName || '—'} on {formatDate(version.approvedAt)}
                 </span>
               )}
               {version.publishedAt && <span>Published {formatDate(version.publishedAt)}</span>}
             </div>
             {version.changeSummary && <p className="mt-2 text-sm text-ink-700">{version.changeSummary}</p>}
-            {version.stats && (
-              <p className="mt-1 text-xs text-ink-500">
-                {version.stats.units} units · {version.stats.positions} positions · {version.stats.filled} filled ·{' '}
-                {version.stats.vacant} vacant
-              </p>
-            )}
+            {version.stats && <p className="mt-1 text-xs text-ink-500">{statsLine(version.stats)}</p>}
             {version.status === 'published' && (
               <p className="mt-2 text-xs text-success-700">Published snapshots are immutable and shown on the public organisation chart.</p>
             )}
@@ -1474,4 +1924,3 @@ function VersionsPanel({ canManage, canApprove }: { canManage: boolean; canAppro
     </div>
   );
 }
-
