@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Building2, ChevronDown, Clock3, List, Network, Printer, UserRound, UsersRound } from 'lucide-react';
+import { Building2, ChevronDown, Clock3, List, Network, UserRound, UsersRound } from 'lucide-react';
 import { formatDate } from '../lib/format';
 import { useLang } from '../lib/i18n';
 import type { StringKey } from '../lib/strings';
@@ -872,14 +872,6 @@ export function OrganisationChart({ data }: { data: ChartData }) {
             </button>
           </>
         )}
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="inline-flex items-center gap-1.5 rounded-full border border-ink-200 bg-white px-4 py-2 text-sm font-medium text-ink-700 transition-colors hover:bg-ink-50"
-        >
-          <Printer size={15} />
-          {t('structure.print')}
-        </button>
         {dateValue && (
           <p className="ms-auto inline-flex items-center gap-1.5 text-xs text-ink-500">
             <Clock3 size={13} />

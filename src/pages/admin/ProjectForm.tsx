@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ImagePlus, Trash2, Upload } from 'lucide-react';
 import { adminApi, errorMessage } from '../../lib/api';
 import { useLang } from '../../lib/i18n';
-import type { Project, ProjectInput } from '../../lib/types';
+import type { MediaAsset, Project, ProjectInput } from '../../lib/types';
 import { BilingualField, Field, SelectField, inputClass } from '../../components/admin/Fields';
 import { MilestonesEditor } from './MilestonesEditor';
 import { ProgressUpdatesEditor } from './ProgressUpdatesEditor';
@@ -49,12 +50,47 @@ export function ProjectForm({
     status: initial?.status ?? 'on_track',
     descriptionEn: initial?.descriptionEn ?? '',
     descriptionDv: initial?.descriptionDv ?? '',
+    coverMediaId: initial?.coverMediaId ?? null,
+    coverImageUrl: initial?.coverImageUrl ?? null,
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [media, setMedia] = useState<MediaAsset[]>([]);
+  const [mediaBusy, setMediaBusy] = useState(false);
+  const [mediaError, setMediaError] = useState<string | null>(null);
+  const coverInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    adminApi.media
+      .list()
+      .then((assets) => {
+        if (active) setMedia(assets.filter((asset) => asset.kind === 'image'));
+      })
+      .catch(() => {
+        // Uploading a cover still works when the user has media permission; listing is optional.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const update = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm((current) => ({ ...current, [key]: value }));
+
+  const uploadCover = async (file: File) => {
+    setMediaBusy(true);
+    setMediaError(null);
+    try {
+      const asset = await adminApi.media.upload(file);
+      setMedia((current) => [asset, ...current]);
+      setForm((current) => ({ ...current, coverMediaId: asset.id, coverImageUrl: asset.url }));
+    } catch (err) {
+      setMediaError(errorMessage(err));
+    } finally {
+      setMediaBusy(false);
+    }
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -77,6 +113,7 @@ export function ProjectForm({
       status: form.status,
       descriptionEn: form.descriptionEn,
       descriptionDv: form.descriptionDv,
+      coverMediaId: form.coverMediaId,
     };
 
     try {
@@ -208,6 +245,75 @@ export function ProjectForm({
           multiline
           rows={5}
         />
+
+        <div className="rounded-2xl border border-ink-100 bg-sand-50/60 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-display text-sm font-bold text-ink-900">{t('admin.projects.cover.title')}</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-ink-500">{t('admin.projects.cover.hint')}</p>
+            </div>
+            {form.coverMediaId && (
+              <button
+                type="button"
+                onClick={() => setForm((current) => ({ ...current, coverMediaId: null, coverImageUrl: null }))}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-danger-700 ring-1 ring-danger-200 transition-colors hover:bg-danger-50"
+              >
+                <Trash2 size={12} />
+                {t('admin.projects.cover.remove')}
+              </button>
+            )}
+          </div>
+          <div className="mt-3 flex flex-wrap items-start gap-4">
+            <div className="flex h-32 w-52 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-ink-200 bg-white">
+              {form.coverImageUrl ? (
+                <img src={form.coverImageUrl} alt={initial?.coverImageAlt ?? ''} className="h-full w-full object-cover" />
+              ) : (
+                <span className="flex flex-col items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-ink-400">
+                  <ImagePlus size={20} />
+                  {t('admin.projects.cover.none')}
+                </span>
+              )}
+            </div>
+            <div className="min-w-0 flex-1 space-y-3">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-primary-700 px-4 py-2 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-800">
+                <Upload size={14} />
+                {mediaBusy ? t('admin.projects.cover.uploading') : t('admin.projects.cover.upload')}
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                  className="sr-only"
+                  disabled={mediaBusy}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void uploadCover(file);
+                    event.target.value = '';
+                  }}
+                />
+              </label>
+              {media.length > 0 && (
+                <>
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-ink-400">{t('admin.projects.cover.library')}</p>
+                  <div className="grid max-h-32 grid-cols-5 gap-2 overflow-y-auto pe-1 sm:grid-cols-7">
+                    {media.slice(0, 35).map((asset) => (
+                      <button
+                        key={asset.id}
+                        type="button"
+                        title={asset.title}
+                        aria-pressed={form.coverMediaId === asset.id}
+                        onClick={() => setForm((current) => ({ ...current, coverMediaId: asset.id, coverImageUrl: asset.url }))}
+                        className={`h-14 overflow-hidden rounded-lg ${form.coverMediaId === asset.id ? 'ring-2 ring-primary-600' : 'ring-1 ring-ink-200'}`}
+                      >
+                        <img src={asset.url} alt={asset.altText || asset.title} className="h-full w-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {mediaError && <p className="rounded-xl border border-danger-200 bg-danger-50 px-3 py-2 text-xs text-danger-700">{mediaError}</p>}
+            </div>
+          </div>
+        </div>
 
         {error && (
           <p className="rounded-xl border border-danger-200 bg-danger-50 px-3 py-2 text-sm text-danger-700">

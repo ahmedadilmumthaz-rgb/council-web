@@ -18,6 +18,7 @@ export type Route =
   | 'galleries'
   | `gallery-${string}`
   | 'admin'
+  | 'reset-password'
   | `publication-${string}`
   | `announcement-${string}`
   | `sitting-${string}`
@@ -64,6 +65,7 @@ const DETAIL_ROUTES: [string, string][] = [
 export function routeToPath(route: Route): string {
   if (route === 'home' || route === 'not-found') return '/';
   if (route === 'admin') return '/admin';
+  if (route === 'reset-password') return '/reset-password';
   if ((LIST_ROUTES as readonly string[]).includes(route)) return `/${route}`;
   for (const [prefix, base] of DETAIL_ROUTES) {
     if (route.startsWith(prefix)) {
@@ -85,6 +87,7 @@ export function pathToRoute(pathname: string): Route {
   const segments = path.split('/').filter(Boolean);
   if (segments.length === 1) {
     if (segments[0] === 'admin') return 'admin';
+    if (segments[0] === 'reset-password') return 'reset-password';
     if ((LIST_ROUTES as readonly string[]).includes(segments[0])) return segments[0] as Route;
     return 'not-found';
   }
@@ -99,9 +102,10 @@ export function pathToRoute(pathname: string): Route {
 
 /** Parses a legacy hash route (e.g. "#/announcement-<id>"). */
 export function routeFromHash(rawHash: string): Route {
-  const hash = rawHash.replace(/^#\/?/, '').replace(/\/+$/, '');
+  const hash = rawHash.replace(/^#\/?/, '').split('?')[0].replace(/\/+$/, '');
   if (hash === '' || hash === 'home') return 'home';
   if (hash === 'admin') return 'admin';
+  if (hash === 'reset-password') return 'reset-password';
   if ((LIST_ROUTES as readonly string[]).includes(hash)) return hash as Route;
   for (const [prefix] of DETAIL_ROUTES) {
     if (hash.startsWith(prefix)) return hash as Route;

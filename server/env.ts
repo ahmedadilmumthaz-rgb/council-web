@@ -8,6 +8,20 @@ function readPort(): number {
 // Extra browser origins allowed to make admin writes when the site is served
 // from another hostname (for example Cloudflare Pages proxying /api to this
 // server). Comma-separated absolute origins, e.g. "https://nellaidhoo.gov.mv".
+function readPositiveInt(value: string | undefined, fallback: number, min: number, max: number): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  const rounded = Math.floor(parsed);
+  if (rounded < min || rounded > max) return fallback;
+  return rounded;
+}
+
+function readSmtpPort(): number {
+  return readPositiveInt(process.env.SMTP_PORT, 587, 1, 65535);
+}
+
+const smtpPort = readSmtpPort();
+
 function readTrustedOrigins(): string[] {
   return (process.env.TRUSTED_ORIGINS ?? '')
     .split(',')
@@ -38,6 +52,21 @@ export const env = {
   // Local only by default: a reverse proxy is expected to sit in front.
   host: process.env.HOST || '127.0.0.1',
   isProduction: process.env.NODE_ENV === 'production',
+  // Public site URL used to build links in emails (e.g. https://nellaidhoo.gov.mv).
+  appUrl: (process.env.APP_URL ?? '').trim().replace(/\/+$/, ''),
+  // Outgoing email (staff password reset). SMTP_HOST enables real delivery;
+  // MAIL_OUTBOX_DIR writes messages to files for local/test use.
+  smtpHost: (process.env.SMTP_HOST ?? '').trim(),
+  smtpPort,
+  smtpSecure:
+    process.env.SMTP_SECURE === undefined || process.env.SMTP_SECURE === ''
+      ? smtpPort === 465
+      : ['1', 'true', 'yes', 'on'].includes(process.env.SMTP_SECURE.trim().toLowerCase()),
+  smtpUser: process.env.SMTP_USER ?? '',
+  smtpPass: process.env.SMTP_PASS ?? '',
+  mailFrom: (process.env.MAIL_FROM || process.env.SMTP_FROM || 'Nellaidhoo Council CMS <no-reply@localhost>').trim(),
+  mailOutboxDir: (process.env.MAIL_OUTBOX_DIR ?? '').trim(),
+  passwordResetTtlMinutes: readPositiveInt(process.env.PASSWORD_RESET_TTL_MINUTES, 30, 5, 240),
 };
 
 export function assertServerConfig(): string[] {
@@ -64,6 +93,15 @@ export function assertServerConfig(): string[] {
     warnings.push(
       'SESSION_SECRET is not set; falling back to ADMIN_PASSWORD. Set a dedicated secret in production.'
     );
+  }
+  if (env.isProduction && !env.smtpHost && !env.mailOutboxDir) {
+    warnings.push('SMTP_HOST is not set; staff password reset emails are disabled.');
+  }
+  if (env.smtpHost && !process.env.MAIL_FROM && !process.env.SMTP_FROM) {
+    warnings.push('MAIL_FROM is not set; password reset emails will use a placeholder sender address.');
+  }
+  if (env.isProduction && !env.appUrl && env.trustedOrigins.length === 0) {
+    warnings.push('APP_URL is not set; password reset links will use the request host. Set APP_URL to the public site URL.');
   }
 
   return warnings;

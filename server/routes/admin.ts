@@ -81,11 +81,21 @@ import {
   requireSuperAdmin,
   sessionUser,
   translationRateLimit,
+  passwordResetRequestRateLimit,
+  passwordResetSubmitRateLimit,
   setSessionCookie,
   verifyPassword,
   type AuthedUser,
 } from '../auth';
 import { audit } from '../audit';
+import { env } from '../env';
+import { isMailConfigured, sendMail } from '../mail';
+import {
+  generatePasswordResetToken,
+  hashPasswordResetToken,
+  passwordResetMessage,
+  resetPasswordUrl,
+} from '../password-reset';
 import { organisationRouter } from './organisation';
 import { backupRouter } from './backup';
 import { islandStatsRouter } from './island-stats';
@@ -147,6 +157,20 @@ function uuidParam(value: unknown, label: string): string {
   return value;
 }
 
+function optionalUuidParam(body: Body, key: string, label: string): string | null {
+  const value = body[key];
+  if (value === undefined || value === null || value === '') return null;
+  return uuidParam(value, label);
+}
+
+const projectInclude = { coverMedia: true };
+const milestoneInclude = {
+  images: {
+    include: { mediaAsset: true },
+    orderBy: [{ sortOrder: 'asc' as const }, { createdAt: 'asc' as const }],
+  },
+};
+
 function publicationData(body: Body) {
   const publishedDate = dateOnly(body, 'publishedDate', 'Published date', { required: true });
   return {
@@ -185,8 +209,14 @@ function announcementData(body: Body) {
   };
 }
 
-function projectData(body: Body) {
+async function projectData(body: Body) {
   const awardDate = dateOnly(body, 'awardDate', 'Award date', { required: true });
+  const coverMediaId = optionalUuidParam(body, 'coverMediaId', 'Cover image');
+  if (coverMediaId) {
+    const media = await prisma.mediaAsset.findUnique({ where: { id: coverMediaId }, select: { id: true, kind: true } });
+    if (!media) throw new ApiError(400, 'Select a valid cover image.');
+    if (media.kind !== 'image') throw new ApiError(400, 'Choose an image for the project cover.');
+  }
   return {
     reference: text(body, 'reference', { label: 'Reference', max: 60 }),
     titleEn: text(body, 'titleEn', { label: 'Title (English)', max: 300 }),
@@ -203,6 +233,7 @@ function projectData(body: Body) {
     status: oneOf(body, 'status', PROJECT_STATUSES, 'Status'),
     descriptionEn: text(body, 'descriptionEn', { label: 'Description (English)', max: 20_000 }),
     descriptionDv: text(body, 'descriptionDv', { label: 'Description (Dhivehi)', max: 20_000 }),
+    coverMediaId,
   };
 }
 
@@ -233,10 +264,25 @@ export const adminRouter = Router();
 
 const DUMMY_HASH = hashPassword('no-such-user');
 const MIN_PASSWORD = 12;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function assertStrongPassword(password: string) {
   if (password.length < MIN_PASSWORD) throw new ApiError(400, `Password must be at least ${MIN_PASSWORD} characters.`);
   if (password.startsWith('change-me')) throw new ApiError(400, 'Choose a password that is not the example one.');
+}
+
+function optionalEmail(body: Body): string {
+  const email = text(body, 'email', { label: 'Email', max: 160, required: false }).trim();
+  if (email && !EMAIL_PATTERN.test(email)) throw new ApiError(400, 'Enter a valid email address.');
+  return email;
+}
+
+function resetBaseUrl(req: Request): string {
+  if (env.appUrl) return env.appUrl;
+  if (env.trustedOrigins.length > 0) return env.trustedOrigins[0];
+  const host = req.get('host') ?? '';
+  if (host && /^[a-z0-9.\-:[\]]+$/i.test(host)) return `${req.protocol}://${host}`;
+  return 'http://localhost:3000';
 }
 
 adminRouter.post('/login', loginRateLimit, async (req, res) => {
@@ -294,6 +340,109 @@ adminRouter.get('/session', async (req, res) => {
   res.json({ authenticated: true, user: userDto(user) });
 });
 
+// Staff password reset by email. Responses are deliberately generic so the
+// endpoint cannot be used to discover which email addresses have accounts.
+adminRouter.post('/forgot-password', requireSameOrigin, passwordResetRequestRateLimit, async (req, res) => {
+  const body = asObject(req.body);
+  const email = text(body, 'email', { label: 'Email', max: 160 }).trim();
+  if (!EMAIL_PATTERN.test(email)) throw new ApiError(400, 'Enter a valid email address.');
+
+  if (!isMailConfigured()) {
+    console.error('[password-reset] Reset requested, but email delivery is not configured.');
+    res.status(503).json({ error: 'Password reset email is not configured. Contact an administrator.' });
+    return;
+  }
+
+  const generic = {
+    ok: true,
+    message: 'If an active staff account exists for that email, a password reset link has been sent.',
+  };
+  const users = await prisma.user.findMany({
+    where: { isActive: true, email: { equals: email, mode: 'insensitive' } },
+    select: { id: true, username: true, displayName: true, email: true },
+  });
+  const baseUrl = resetBaseUrl(req);
+  const now = Date.now();
+
+  for (const user of users) {
+    const recipient = user.email.trim();
+    if (!EMAIL_PATTERN.test(recipient)) continue;
+    const rawToken = generatePasswordResetToken();
+    const tokenHash = hashPasswordResetToken(rawToken);
+    const expiresAt = new Date(now + env.passwordResetTtlMinutes * 60 * 1000);
+
+    try {
+      await prisma.$transaction([
+        prisma.passwordResetToken.deleteMany({ where: { userId: user.id } }),
+        prisma.passwordResetToken.create({ data: { userId: user.id, tokenHash, expiresAt } }),
+      ]);
+      const message = passwordResetMessage({
+        name: user.displayName,
+        username: user.username,
+        url: resetPasswordUrl(baseUrl, rawToken),
+      });
+      await sendMail({ to: recipient, ...message });
+      await audit(null, 'auth.password_reset_requested', 'user', user.id, { username: user.username });
+    } catch (error) {
+      console.error('[password-reset] Could not send reset email:', error);
+      await prisma.passwordResetToken.deleteMany({ where: { tokenHash } }).catch(() => undefined);
+    }
+  }
+
+  res.json(generic);
+});
+
+adminRouter.post('/reset-password', requireSameOrigin, passwordResetSubmitRateLimit, async (req, res) => {
+  const body = asObject(req.body);
+  const token = text(body, 'token', { label: 'Reset token', max: 300 });
+  const password = typeof body.password === 'string' ? body.password : '';
+  assertStrongPassword(password);
+
+  const tokenHash = hashPasswordResetToken(token);
+  const row = await prisma.passwordResetToken.findUnique({ where: { tokenHash }, include: { user: true } });
+  const now = new Date();
+  if (!row || row.usedAt || row.expiresAt.getTime() <= now.getTime() || !row.user.isActive) {
+    if (row && !row.usedAt && row.expiresAt.getTime() <= now.getTime()) {
+      await prisma.passwordResetToken.delete({ where: { id: row.id } }).catch(() => undefined);
+    }
+    throw new ApiError(400, 'This password reset link is invalid or has expired. Request a new one.');
+  }
+
+  const passwordHash = hashPassword(password);
+  const updated = await prisma.$transaction(async (tx) => {
+    // Claim the token atomically so two concurrent requests cannot both reset.
+    const claimed = await tx.passwordResetToken.updateMany({
+      where: { id: row.id, usedAt: null, expiresAt: { gt: now } },
+      data: { usedAt: now },
+    });
+    if (claimed.count !== 1) return null;
+    const user = await tx.user.update({ where: { id: row.userId }, data: { passwordHash } });
+    await tx.passwordResetToken.updateMany({
+      where: { userId: row.userId, id: { not: row.id }, usedAt: null },
+      data: { usedAt: now },
+    });
+    return user;
+  });
+  if (!updated) throw new ApiError(400, 'This password reset link is invalid or has expired. Request a new one.');
+
+  clearSessionCookie(res);
+  await audit(
+    {
+      id: updated.id,
+      username: updated.username,
+      displayName: updated.displayName,
+      roleKey: null,
+      roleName: null,
+      permissions: [],
+    },
+    'auth.password_reset',
+    'user',
+    updated.id,
+    { username: updated.username }
+  );
+  res.json({ ok: true, message: 'Your password has been reset. You can now sign in with your new password.' });
+});
+
 // Everything below requires a valid admin cookie from the same origin.
 adminRouter.use(requireAuth, requireSameOrigin);
 
@@ -303,6 +452,7 @@ adminRouter.use('/publications', requirePermission('publications.manage'));
 adminRouter.use('/announcements', requirePermission('announcements.manage'));
 adminRouter.use('/projects', requirePermission('projects.manage'));
 adminRouter.use('/milestones', requirePermission('projects.manage'));
+adminRouter.use('/milestone-images', requirePermission('projects.manage'));
 adminRouter.use('/fonts', requirePermission('fonts.manage'));
 adminRouter.use('/font', requirePermission('fonts.manage'));
 adminRouter.use('/pages', requirePermission('pages.manage'));
@@ -529,18 +679,18 @@ adminRouter.delete('/announcements/:id/attachments/:attachmentId', async (req, r
 
 // ---------- Projects / milestones ----------
 adminRouter.get('/projects', async (_req, res) => {
-  const rows = await prisma.project.findMany({ orderBy: { awardDate: 'desc' } });
+  const rows = await prisma.project.findMany({ orderBy: { awardDate: 'desc' }, include: projectInclude });
   res.json(rows.map(projectDto));
 });
 adminRouter.post('/projects', async (req, res) => {
   const body = asObject(req.body);
-  const row = await prisma.project.create({ data: projectData(body) });
+  const row = await prisma.project.create({ data: await projectData(body), include: projectInclude });
   res.status(201).json(projectDto(row));
 });
 adminRouter.put('/projects/:id', async (req, res) => {
   const id = uuidParam(req.params.id, 'Project id');
   const body = asObject(req.body);
-  const row = await prisma.project.update({ where: { id }, data: projectData(body) });
+  const row = await prisma.project.update({ where: { id }, data: await projectData(body), include: projectInclude });
   res.json(projectDto(row));
 });
 adminRouter.delete('/projects/:id', async (req, res) => {
@@ -551,18 +701,101 @@ adminRouter.delete('/projects/:id', async (req, res) => {
 adminRouter.post('/projects/:projectId/milestones', async (req, res) => {
   const projectId = uuidParam(req.params.projectId, 'Project id');
   const body = asObject(req.body);
-  const row = await prisma.milestone.create({ data: { projectId, ...milestoneData(body) } });
+  const row = await prisma.milestone.create({
+    data: { projectId, ...milestoneData(body) },
+    include: milestoneInclude,
+  });
   res.status(201).json(milestoneDto(row));
 });
 adminRouter.put('/milestones/:id', async (req, res) => {
   const id = uuidParam(req.params.id, 'Milestone id');
   const body = asObject(req.body);
-  const row = await prisma.milestone.update({ where: { id }, data: milestoneData(body) });
+  const row = await prisma.milestone.update({ where: { id }, data: milestoneData(body), include: milestoneInclude });
   res.json(milestoneDto(row));
 });
 adminRouter.delete('/milestones/:id', async (req, res) => {
   const id = uuidParam(req.params.id, 'Milestone id');
   await prisma.milestone.delete({ where: { id } });
+  res.status(204).end();
+});
+
+// Milestone photos live in the shared media library and are linked per milestone.
+adminRouter.post('/milestones/:id/images', async (req, res) => {
+  const milestoneId = uuidParam(req.params.id, 'Milestone id');
+  const milestone = await prisma.milestone.findUnique({ where: { id: milestoneId }, select: { id: true } });
+  if (!milestone) throw new ApiError(404, 'That milestone no longer exists.');
+  const body = asObject(req.body);
+  const mediaAssetId = uuidParam(body.mediaAssetId, 'Image');
+  const media = await prisma.mediaAsset.findUnique({ where: { id: mediaAssetId }, select: { id: true, kind: true } });
+  if (!media) throw new ApiError(400, 'Select an image from the media library.');
+  if (media.kind !== 'image') throw new ApiError(400, 'Only image files can be added to a milestone.');
+  const existing = await prisma.milestoneImage.findUnique({
+    where: { milestoneId_mediaAssetId: { milestoneId, mediaAssetId } },
+  });
+  if (existing) throw new ApiError(409, 'That image is already attached to this milestone.');
+  const last = await prisma.milestoneImage.findFirst({
+    where: { milestoneId },
+    orderBy: { sortOrder: 'desc' },
+    select: { sortOrder: true },
+  });
+  const sortOrder =
+    body.sortOrder !== undefined
+      ? integer(body, 'sortOrder', 'Sort order', { min: 0, max: 10_000, fallback: 0 })
+      : (last?.sortOrder ?? 0) + 1;
+  const image = await prisma.milestoneImage.create({
+    data: {
+      milestoneId,
+      mediaAssetId,
+      captionEn: text(body, 'captionEn', { label: 'Caption (English)', max: 300, required: false }),
+      captionDv: text(body, 'captionDv', { label: 'Caption (Dhivehi)', max: 300, required: false }),
+      altText: text(body, 'altText', { label: 'Alt text', max: 300, required: false }),
+      sortOrder,
+    },
+  });
+  await audit(res.locals.user, 'milestone_image.create', 'milestone', milestoneId, {
+    mediaAssetId,
+    imageId: image.id,
+  });
+  const row = await prisma.milestone.findUnique({ where: { id: milestoneId }, include: milestoneInclude });
+  res.status(201).json(milestoneDto(row!));
+});
+
+adminRouter.put('/milestone-images/:id', async (req, res) => {
+  const id = uuidParam(req.params.id, 'Milestone image id');
+  const existing = await prisma.milestoneImage.findUnique({ where: { id } });
+  if (!existing) throw new ApiError(404, 'That milestone image no longer exists.');
+  const body = asObject(req.body);
+  const row = await prisma.milestoneImage.update({
+    where: { id },
+    data: {
+      ...(body.captionEn !== undefined
+        ? { captionEn: text(body, 'captionEn', { label: 'Caption (English)', max: 300, required: false }) }
+        : {}),
+      ...(body.captionDv !== undefined
+        ? { captionDv: text(body, 'captionDv', { label: 'Caption (Dhivehi)', max: 300, required: false }) }
+        : {}),
+      ...(body.altText !== undefined
+        ? { altText: text(body, 'altText', { label: 'Alt text', max: 300, required: false }) }
+        : {}),
+      ...(body.sortOrder !== undefined
+        ? { sortOrder: integer(body, 'sortOrder', 'Sort order', { min: 0, max: 10_000, fallback: 0 }) }
+        : {}),
+    },
+  });
+  await audit(res.locals.user, 'milestone_image.update', 'milestone', row.milestoneId, { imageId: id });
+  const milestone = await prisma.milestone.findUnique({
+    where: { id: row.milestoneId },
+    include: milestoneInclude,
+  });
+  res.json(milestoneDto(milestone!));
+});
+
+adminRouter.delete('/milestone-images/:id', async (req, res) => {
+  const id = uuidParam(req.params.id, 'Milestone image id');
+  const existing = await prisma.milestoneImage.findUnique({ where: { id } });
+  if (!existing) throw new ApiError(404, 'That milestone image no longer exists.');
+  await prisma.milestoneImage.delete({ where: { id } });
+  await audit(res.locals.user, 'milestone_image.delete', 'milestone', existing.milestoneId, { imageId: id });
   res.status(204).end();
 });
 
@@ -1132,7 +1365,7 @@ adminRouter.post('/users', requirePermission('users.manage'), async (req, res) =
   assertStrongPassword(password);
   const roleId = await resolveRoleId(body);
   const displayName = text(body, 'displayName', { label: 'Display name', max: 120, required: false });
-  const email = text(body, 'email', { label: 'Email', max: 160, required: false });
+  const email = optionalEmail(body);
 
   const existing = await prisma.user.findUnique({ where: { username } });
   if (existing) throw new ApiError(409, 'That username already exists.');
@@ -1151,7 +1384,7 @@ adminRouter.put('/users/:id', requirePermission('users.manage'), async (req, res
   const username = userUsername(body);
   const roleId = await resolveRoleId(body);
   const displayName = text(body, 'displayName', { label: 'Display name', max: 120, required: false });
-  const email = text(body, 'email', { label: 'Email', max: 160, required: false });
+  const email = optionalEmail(body);
   const isActive = typeof body.isActive === 'boolean' ? body.isActive : true;
   const password = typeof body.password === 'string' && body.password.length > 0 ? body.password : null;
 
@@ -1593,21 +1826,62 @@ adminRouter.delete('/committees/:id', requirePermission('committees.manage'), as
   res.status(204).end();
 });
 
-function membershipData(body: Body) {
+async function membershipData(body: Body) {
+  const committeeId = uuidParam(body.committeeId, 'Committee id');
+  const committee = await prisma.committee.findUnique({ where: { id: committeeId }, select: { id: true } });
+  if (!committee) throw new ApiError(400, 'Select a valid committee.');
+  const role = oneOf(body, 'role', COMMITTEE_ROLES, 'Role');
+  const startDate = dateOnly(body, 'startDate', 'Start date', { required: true }) ?? new Date();
+  const endDate = dateOnly(body, 'endDate', 'End date');
+  const sortOrder = integer(body, 'sortOrder', 'Sort order', { min: 0, max: 10_000, fallback: 0 });
+  const rawPersonId = body.personId;
+
+  if (rawPersonId !== undefined && rawPersonId !== null && rawPersonId !== '') {
+    const personId = uuidParam(rawPersonId, 'Person id');
+    const person = await prisma.person.findUnique({ where: { id: personId }, select: { id: true } });
+    if (!person) throw new ApiError(400, 'Select a valid person.');
+    return {
+      committeeId,
+      personId,
+      externalNameEn: '',
+      externalNameDv: '',
+      externalTitleEn: '',
+      externalTitleDv: '',
+      externalOrganisationEn: '',
+      externalOrganisationDv: '',
+      role,
+      startDate,
+      endDate,
+      sortOrder,
+    };
+  }
+
+  const externalNameEn = text(body, 'externalNameEn', { label: 'External member name (English)', max: 160 });
+  const externalNameDv = text(body, 'externalNameDv', { label: 'External member name (Dhivehi)', max: 160, required: false });
   return {
-    committeeId: uuidParam(body.committeeId, 'Committee id'),
-    personId: uuidParam(body.personId, 'Person id'),
-    role: oneOf(body, 'role', COMMITTEE_ROLES, 'Role'),
-    startDate: dateOnly(body, 'startDate', 'Start date', { required: true }) ?? new Date(),
-    endDate: dateOnly(body, 'endDate', 'End date'),
-    sortOrder: integer(body, 'sortOrder', 'Sort order', { min: 0, max: 10_000, fallback: 0 }),
+    committeeId,
+    personId: null,
+    externalNameEn,
+    externalNameDv: externalNameDv || externalNameEn,
+    externalTitleEn: text(body, 'externalTitleEn', { label: 'External member position (English)', max: 160, required: false }),
+    externalTitleDv: text(body, 'externalTitleDv', { label: 'External member position (Dhivehi)', max: 160, required: false }),
+    externalOrganisationEn: text(body, 'externalOrganisationEn', { label: 'External organisation (English)', max: 200, required: false }),
+    externalOrganisationDv: text(body, 'externalOrganisationDv', { label: 'External organisation (Dhivehi)', max: 200, required: false }),
+    role,
+    startDate,
+    endDate,
+    sortOrder,
   };
 }
 
 adminRouter.post('/committee-members', requirePermission('committees.manage'), async (req, res) => {
   const body = asObject(req.body);
-  const row = await prisma.committeeMembership.create({ data: membershipData(body) });
-  await audit(res.locals.user, 'membership.create', 'committee_membership', row.id);
+  const row = await prisma.committeeMembership.create({ data: await membershipData(body) });
+  await audit(res.locals.user, 'membership.create', 'committee_membership', row.id, {
+    committeeId: row.committeeId,
+    personId: row.personId,
+    external: row.personId === null,
+  });
   res.status(201).json({ id: row.id });
 });
 

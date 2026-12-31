@@ -66,12 +66,15 @@ model Project {
   status        ProjectStatus @default(on_track)
   descriptionEn String        @default("") @map("description_en")
   descriptionDv String        @default("") @map("description_dv")
+  coverMediaId  String?       @map("cover_media_id") @db.Uuid
   createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  coverMedia    MediaAsset?   @relation("ProjectCover", fields: [coverMediaId], references: [id], onDelete: SetNull)
   milestones    Milestone[]
   updates       ProjectUpdate[]
 
   @@index([sector])
   @@index([status])
+  @@index([coverMediaId])
   @@map("projects")
 }
 
@@ -84,9 +87,27 @@ model Milestone {
   dueDate   DateTime?       @map("due_date") @db.Date
   sortOrder Int             @default(0) @map("sort_order")
   project   Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  images    MilestoneImage[]
 
   @@index([projectId, sortOrder])
   @@map("milestones")
+}
+
+model MilestoneImage {
+  id           String      @id @default(uuid()) @db.Uuid
+  milestoneId  String      @map("milestone_id") @db.Uuid
+  mediaAssetId String      @map("media_asset_id") @db.Uuid
+  captionEn    String      @default("") @map("caption_en")
+  captionDv    String      @default("") @map("caption_dv")
+  altText      String      @default("") @map("alt_text")
+  sortOrder    Int         @default(0) @map("sort_order")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  milestone    Milestone   @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+  mediaAsset   MediaAsset  @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+
+  @@unique([milestoneId, mediaAssetId])
+  @@index([milestoneId, sortOrder])
+  @@map("milestone_images")
 }
 
 model PageText {
@@ -245,8 +266,23 @@ model User {
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   role         Role?     @relation(fields: [roleId], references: [id], onDelete: SetNull)
   auditLogs    AuditLog[]
+  passwordResetTokens PasswordResetToken[]
 
   @@map("users")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
 }
 
 model Role {
@@ -382,15 +418,21 @@ model Committee {
 }
 
 model CommitteeMembership {
-  id          String        @id @default(uuid()) @db.Uuid
-  committeeId String        @map("committee_id") @db.Uuid
-  personId    String        @map("person_id") @db.Uuid
-  role        CommitteeRole
-  startDate   DateTime      @map("start_date") @db.Date
-  endDate     DateTime?     @map("end_date") @db.Date
-  sortOrder   Int           @default(0) @map("sort_order")
-  committee   Committee     @relation(fields: [committeeId], references: [id], onDelete: Cascade)
-  person      Person        @relation(fields: [personId], references: [id], onDelete: Cascade)
+  id                     String        @id @default(uuid()) @db.Uuid
+  committeeId            String        @map("committee_id") @db.Uuid
+  personId               String?       @map("person_id") @db.Uuid
+  externalNameEn         String        @default("") @map("external_name_en")
+  externalNameDv         String        @default("") @map("external_name_dv")
+  externalTitleEn        String        @default("") @map("external_title_en")
+  externalTitleDv        String        @default("") @map("external_title_dv")
+  externalOrganisationEn String        @default("") @map("external_organisation_en")
+  externalOrganisationDv String        @default("") @map("external_organisation_dv")
+  role                   CommitteeRole
+  startDate              DateTime      @map("start_date") @db.Date
+  endDate                DateTime?     @map("end_date") @db.Date
+  sortOrder              Int           @default(0) @map("sort_order")
+  committee              Committee     @relation(fields: [committeeId], references: [id], onDelete: Cascade)
+  person                 Person?       @relation(fields: [personId], references: [id], onDelete: Cascade)
 
   @@index([committeeId, sortOrder])
   @@map("committee_memberships")
@@ -660,6 +702,8 @@ model MediaAsset {
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   galleryItems GalleryItem[]
   pageHeroes   PageHero[]
+  projectCovers Project[] @relation("ProjectCover")
+  milestoneImages MilestoneImage[]
 
   @@index([kind, createdAt(sort: Desc)])
   @@map("media_assets")

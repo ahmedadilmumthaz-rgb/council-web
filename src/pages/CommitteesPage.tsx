@@ -38,14 +38,29 @@ export function CommitteesPage({ committees }: { committees: Committee[] }) {
                     {sorted.length === 0 ? (
                       <li className="text-sm text-ink-400">—</li>
                     ) : (
-                      sorted.map((m) => (
-                        <li key={m.id} className="flex items-center justify-between gap-3 text-sm">
-                          <span className="font-medium text-ink-900">{pick(m.personNameEn, m.personNameDv)}</span>
-                          <span className="rounded-full bg-accent-50 px-2.5 py-0.5 text-[11px] font-semibold text-accent-700">
-                            {t((`gov.role.${m.role}`) as never)}
-                          </span>
-                        </li>
-                      ))
+                      sorted.map((m) => {
+                        const title = pick(m.personTitleEn, m.personTitleDv);
+                        const organisation = pick(m.organisationEn, m.organisationDv);
+                        const detail = [title, organisation].filter(Boolean).join(' · ');
+                        return (
+                          <li key={m.id} className="flex items-start justify-between gap-3 text-sm">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-medium text-ink-900">{pick(m.personNameEn, m.personNameDv)}</span>
+                                {m.isExternal && (
+                                  <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-500">
+                                    {t('committees.external')}
+                                  </span>
+                                )}
+                              </div>
+                              {detail && <p className="mt-0.5 text-xs leading-relaxed text-ink-500">{detail}</p>}
+                            </div>
+                            <span className="shrink-0 rounded-full bg-accent-50 px-2.5 py-0.5 text-[11px] font-semibold text-accent-700">
+                              {t((`gov.role.${m.role}`) as never)}
+                            </span>
+                          </li>
+                        );
+                      })
                     )}
                   </ul>
                 </div>

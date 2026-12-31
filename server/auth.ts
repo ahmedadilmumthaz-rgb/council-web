@@ -228,3 +228,5 @@ function rateLimit(max: number, message: string) {
 export const loginRateLimit = rateLimit(LOGIN_MAX_ATTEMPTS, 'Too many sign-in attempts. Try again later.');
 export const submissionRateLimit = rateLimit(20, 'Too many submissions. Try again later.');
 export const translationRateLimit = rateLimit(120, 'Too many translation requests. Try again later.');
+export const passwordResetRequestRateLimit = rateLimit(5, 'Too many password reset requests. Try again later.');
+export const passwordResetSubmitRateLimit = rateLimit(10, 'Too many password reset attempts. Try again later.');

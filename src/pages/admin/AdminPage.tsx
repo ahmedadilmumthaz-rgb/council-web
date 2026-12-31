@@ -129,10 +129,15 @@ export function AdminPage({
 
 function LoginPanel({ onSuccess }: { onSuccess: (user: AdminUser) => void }) {
   const { t } = useLang();
+  const [mode, setMode] = useState<'login' | 'forgot'>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [email, setEmail] = useState('');
+  const [forgotBusy, setForgotBusy] = useState(false);
+  const [forgotError, setForgotError] = useState<string | null>(null);
+  const [forgotSent, setForgotSent] = useState(false);
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -151,6 +156,82 @@ function LoginPanel({ onSuccess }: { onSuccess: (user: AdminUser) => void }) {
       setBusy(false);
     }
   };
+
+  const submitForgot = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setForgotBusy(true);
+    setForgotError(null);
+    try {
+      await adminApi.forgotPassword(email.trim());
+      setForgotSent(true);
+    } catch (err) {
+      setForgotError(errorMessage(err));
+    } finally {
+      setForgotBusy(false);
+    }
+  };
+
+  const backToLogin = () => {
+    setMode('login');
+    setForgotError(null);
+    setForgotSent(false);
+  };
+
+  if (mode === 'forgot') {
+    return (
+      <div className="max-w-md rounded-3xl border border-ink-100 bg-white p-6 shadow-card sm:p-8">
+        <h2 className="font-display text-xl font-bold text-ink-900">{t('admin.forgot.title')}</h2>
+        <p className="mt-2 text-sm leading-relaxed text-ink-500">{t('admin.forgot.body')}</p>
+        {forgotSent ? (
+          <>
+            <p className="mt-5 rounded-xl border border-success-200 bg-success-50 px-3 py-2.5 text-sm text-success-700">
+              {t('admin.forgot.sent')}
+            </p>
+            <button
+              type="button"
+              onClick={backToLogin}
+              className="mt-5 w-full rounded-full bg-primary-700 px-5 py-3 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-800"
+            >
+              {t('admin.forgot.back')}
+            </button>
+          </>
+        ) : (
+          <form onSubmit={submitForgot} className="mt-6 space-y-4">
+            <label className="block">
+              <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+                {t('admin.forgot.email')}
+              </span>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
+                dir="ltr"
+                required
+                className="w-full rounded-xl border border-ink-200 bg-white px-3 py-2.5 text-sm text-ink-900 shadow-sm transition-colors focus:border-primary-400 focus:outline-none focus:ring-2 focus:ring-primary-100"
+              />
+            </label>
+            {forgotError && <p className="text-sm text-danger-600">{forgotError}</p>}
+            <button
+              type="submit"
+              disabled={forgotBusy || !email.trim()}
+              className="w-full rounded-full bg-primary-700 px-5 py-3 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-800 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {forgotBusy ? t('admin.forgot.sending') : t('admin.forgot.submit')}
+            </button>
+            <button
+              type="button"
+              onClick={backToLogin}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 hover:underline"
+            >
+              <ArrowLeft size={14} className="rtl:rotate-180" />
+              {t('admin.forgot.back')}
+            </button>
+          </form>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-md rounded-3xl border border-ink-100 bg-white p-6 shadow-card sm:p-8">
@@ -191,6 +272,19 @@ function LoginPanel({ onSuccess }: { onSuccess: (user: AdminUser) => void }) {
         >
           {busy ? t('admin.signingIn') : t('admin.signIn')}
         </button>
+        <div className="text-center">
+          <button
+            type="button"
+            onClick={() => {
+              setMode('forgot');
+              setForgotError(null);
+              setForgotSent(false);
+            }}
+            className="text-sm font-medium text-primary-700 hover:underline"
+          >
+            {t('admin.login.forgot')}
+          </button>
+        </div>
       </form>
     </div>
   );
@@ -492,7 +586,7 @@ function UserForm({
           <input value={form.displayName} onChange={(e) => update('displayName', e.target.value)} className={inputClass} />
         </Field>
       </div>
-      <Field label={t('admin.users.field.email')}>
+      <Field label={t('admin.users.field.email')} hint={t('admin.users.field.emailHint')}>
         <input type="email" dir="ltr" value={form.email} onChange={(e) => update('email', e.target.value)} className={inputClass} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -957,38 +1051,94 @@ function MembersEditor({ committeeId, members, people, onChanged }: { committeeI
   const { t, pick } = useLang();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({ personId: '', role: 'member' as CommitteeRole, startDate: todayIso(), endDate: '' });
+  const [mode, setMode] = useState<'existing' | 'external'>('existing');
+  const emptyForm = {
+    personId: '',
+    role: 'member' as CommitteeRole,
+    startDate: todayIso(),
+    endDate: '',
+    externalNameEn: '',
+    externalNameDv: '',
+    externalTitleEn: '',
+    externalTitleDv: '',
+    externalOrganisationEn: '',
+    externalOrganisationDv: '',
+  };
+  const [form, setForm] = useState(emptyForm);
 
   const update = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((c) => ({ ...c, [key]: value }));
 
   const add = async () => {
-    if (!form.personId) {
+    if (mode === 'existing' && !form.personId) {
       setError(t('admin.committees.members.personRequired'));
+      return;
+    }
+    if (mode === 'external' && (!form.externalNameEn.trim() || !form.externalNameDv.trim())) {
+      setError(t('admin.committees.members.externalNameRequired'));
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const created = await adminApi.committeeMembers.create({
+      const base = {
         committeeId,
-        personId: form.personId,
         role: form.role,
         startDate: form.startDate,
         endDate: form.endDate || null,
         sortOrder: members.length,
-      });
-      const person = people.find((p) => p.id === form.personId);
-      onChanged([...members, {
-        id: created.id,
-        personId: form.personId,
-        personNameEn: person?.nameEn ?? '',
-        personNameDv: person?.nameDv ?? '',
-        role: form.role,
-        startDate: form.startDate,
-        endDate: form.endDate || null,
-        sortOrder: members.length,
-      }]);
-      setForm({ personId: '', role: 'member', startDate: todayIso(), endDate: '' });
+      };
+      if (mode === 'external') {
+        const created = await adminApi.committeeMembers.create({
+          ...base,
+          personId: null,
+          externalNameEn: form.externalNameEn.trim(),
+          externalNameDv: form.externalNameDv.trim(),
+          externalTitleEn: form.externalTitleEn.trim(),
+          externalTitleDv: form.externalTitleDv.trim(),
+          externalOrganisationEn: form.externalOrganisationEn.trim(),
+          externalOrganisationDv: form.externalOrganisationDv.trim(),
+        });
+        onChanged([
+          ...members,
+          {
+            id: created.id,
+            personId: null,
+            personNameEn: form.externalNameEn.trim(),
+            personNameDv: form.externalNameDv.trim(),
+            personTitleEn: form.externalTitleEn.trim(),
+            personTitleDv: form.externalTitleDv.trim(),
+            organisationEn: form.externalOrganisationEn.trim(),
+            organisationDv: form.externalOrganisationDv.trim(),
+            isExternal: true,
+            role: form.role,
+            startDate: form.startDate,
+            endDate: form.endDate || null,
+            sortOrder: members.length,
+          },
+        ]);
+      } else {
+        const created = await adminApi.committeeMembers.create({ ...base, personId: form.personId });
+        const person = people.find((p) => p.id === form.personId);
+        onChanged([
+          ...members,
+          {
+            id: created.id,
+            personId: form.personId,
+            personNameEn: person?.nameEn ?? '',
+            personNameDv: person?.nameDv ?? '',
+            personTitleEn: person?.titleEn ?? '',
+            personTitleDv: person?.titleDv ?? '',
+            organisationEn: '',
+            organisationDv: '',
+            isExternal: false,
+            role: form.role,
+            startDate: form.startDate,
+            endDate: form.endDate || null,
+            sortOrder: members.length,
+          },
+        ]);
+      }
+      setForm({ ...emptyForm, role: form.role, startDate: todayIso() });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -1013,23 +1163,91 @@ function MembersEditor({ committeeId, members, people, onChanged }: { committeeI
   return (
     <div className="rounded-2xl border border-ink-100 bg-white p-5 shadow-card sm:p-6">
       <h3 className="font-display text-base font-bold text-ink-900">{t('admin.committees.members')}</h3>
-      <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        <SelectField label={t('admin.committees.members.field.person')} value={form.personId} onChange={(v) => update('personId', v)} options={[{ value: '', label: '—' }, ...people.map((p) => ({ value: p.id, label: pick(p.nameEn, p.nameDv) }))]} />
-        <SelectField label={t('admin.committees.members.field.role')} value={form.role} onChange={(v) => update('role', v as CommitteeRole)} options={ROLE_OPTIONS.map((r) => ({ value: r, label: t((`gov.role.${r}`) as never) }))} />
-        <Field label={t('admin.committees.members.field.startDate')}><input type="date" value={form.startDate} onChange={(e) => update('startDate', e.target.value)} className={inputClass} /></Field>
+      <div className="mt-3 inline-flex flex-wrap gap-1 rounded-2xl bg-ink-100 p-1">
+        <button
+          type="button"
+          onClick={() => {
+            setMode('existing');
+            setError(null);
+          }}
+          className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${mode === 'existing' ? 'bg-white text-primary-800 shadow-card' : 'text-ink-600 hover:text-ink-900'}`}
+        >
+          {t('admin.committees.members.mode.existing')}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setMode('external');
+            setError(null);
+          }}
+          className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${mode === 'external' ? 'bg-white text-primary-800 shadow-card' : 'text-ink-600 hover:text-ink-900'}`}
+        >
+          {t('admin.committees.members.mode.external')}
+        </button>
       </div>
+
+      {mode === 'external' ? (
+        <div className="mt-4 space-y-3 rounded-xl border border-ink-100 bg-sand-50/70 p-4">
+          <p className="text-xs leading-relaxed text-ink-500">{t('admin.committees.members.externalNotice')}</p>
+          <BilingualField
+            label={t('admin.committees.members.field.externalName')}
+            en={form.externalNameEn}
+            dv={form.externalNameDv}
+            onEnChange={(v) => update('externalNameEn', v)}
+            onDvChange={(v) => update('externalNameDv', v)}
+          />
+          <BilingualField
+            label={t('admin.committees.members.field.externalTitle')}
+            en={form.externalTitleEn}
+            dv={form.externalTitleDv}
+            onEnChange={(v) => update('externalTitleEn', v)}
+            onDvChange={(v) => update('externalTitleDv', v)}
+            required={false}
+          />
+          <BilingualField
+            label={t('admin.committees.members.field.externalOrganisation')}
+            en={form.externalOrganisationEn}
+            dv={form.externalOrganisationDv}
+            onEnChange={(v) => update('externalOrganisationEn', v)}
+            onDvChange={(v) => update('externalOrganisationDv', v)}
+            required={false}
+          />
+          <div className="grid gap-3 sm:grid-cols-3">
+            <SelectField label={t('admin.committees.members.field.role')} value={form.role} onChange={(v) => update('role', v as CommitteeRole)} options={ROLE_OPTIONS.map((r) => ({ value: r, label: t((`gov.role.${r}`) as never) }))} />
+            <Field label={t('admin.committees.members.field.startDate')}><input type="date" value={form.startDate} onChange={(e) => update('startDate', e.target.value)} className={inputClass} /></Field>
+            <Field label={t('admin.committees.members.field.endDate')}><input type="date" value={form.endDate} onChange={(e) => update('endDate', e.target.value)} className={inputClass} /></Field>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <SelectField label={t('admin.committees.members.field.person')} value={form.personId} onChange={(v) => update('personId', v)} options={[{ value: '', label: '—' }, ...people.map((p) => ({ value: p.id, label: pick(p.nameEn, p.nameDv) }))]} />
+          <SelectField label={t('admin.committees.members.field.role')} value={form.role} onChange={(v) => update('role', v as CommitteeRole)} options={ROLE_OPTIONS.map((r) => ({ value: r, label: t((`gov.role.${r}`) as never) }))} />
+          <Field label={t('admin.committees.members.field.startDate')}><input type="date" value={form.startDate} onChange={(e) => update('startDate', e.target.value)} className={inputClass} /></Field>
+        </div>
+      )}
       <button type="button" onClick={add} disabled={busy} className="mt-3 rounded-full bg-primary-700 px-5 py-2 text-sm font-semibold text-white shadow-card transition-colors hover:bg-primary-800 disabled:opacity-60">{t('admin.committees.members.add')}</button>
       {error && <p className="mt-2 rounded-xl border border-danger-200 bg-danger-50 px-3 py-2 text-sm text-danger-700">{error}</p>}
       <div className="mt-4 space-y-2">
-        {members.length === 0 ? <p className="text-sm text-ink-400">{t('admin.committees.members.none')}</p> : members.map((m) => (
-          <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-100 bg-sand-50 px-3 py-2">
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-ink-900">{pick(m.personNameEn, m.personNameDv)}</p>
-              <p className="text-xs text-ink-500">{t((`gov.role.${m.role}`) as never)}</p>
+        {members.length === 0 ? <p className="text-sm text-ink-400">{t('admin.committees.members.none')}</p> : members.map((m) => {
+          const title = pick(m.personTitleEn, m.personTitleDv);
+          const org = pick(m.organisationEn, m.organisationDv);
+          const detail = [title, org].filter(Boolean).join(' · ');
+          return (
+            <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ink-100 bg-sand-50 px-3 py-2">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-medium text-ink-900">{pick(m.personNameEn, m.personNameDv)}</p>
+                  {m.isExternal && <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent-700">{t('admin.committees.members.externalBadge')}</span>}
+                </div>
+                <p className="text-xs text-ink-500">
+                  {t((`gov.role.${m.role}`) as never)}
+                  {detail ? ` · ${detail}` : ''}
+                </p>
+              </div>
+              <button type="button" onClick={() => remove(m.id)} disabled={busy} className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-danger-700 ring-1 ring-danger-200 transition-colors hover:bg-danger-50 disabled:opacity-60">{t('admin.committees.members.remove')}</button>
             </div>
-            <button type="button" onClick={() => remove(m.id)} disabled={busy} className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-danger-700 ring-1 ring-danger-200 transition-colors hover:bg-danger-50 disabled:opacity-60">{t('admin.committees.members.remove')}</button>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

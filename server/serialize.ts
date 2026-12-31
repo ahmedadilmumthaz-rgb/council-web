@@ -1,7 +1,7 @@
 import type { Announcement, AnnouncementAttachment,
   IslandStat,
   OrgUnit,
-  SittingAttachment, Appointment, AuditLog, Committee, CommitteeMembership, Document, Event, FontStyle, FormSubmission, FormTemplate, Gallery, GalleryItem, MediaAsset, PageHero, Milestone, NavItem, NewsArticle, PageText, Permission, Person, Project, ProjectUpdate, Publication, PublicationAttachment, RegistrationForm, Report, Resolution, ResolutionUpdate, Role, Service, SiteFont, SiteSetting, Sitting, SittingAgendaItem, SittingAttendance, SocialLink, Term, User } from './generated/prisma/client';
+  SittingAttachment, Appointment, AuditLog, Committee, CommitteeMembership, Document, Event, FontStyle, FormSubmission, FormTemplate, Gallery, GalleryItem, MediaAsset, PageHero, Milestone, MilestoneImage, NavItem, NewsArticle, PageText, Permission, Person, Project, ProjectUpdate, Publication, PublicationAttachment, RegistrationForm, Report, Resolution, ResolutionUpdate, Role, Service, SiteFont, SiteSetting, Sitting, SittingAgendaItem, SittingAttendance, SocialLink, Term, User } from './generated/prisma/client';
 import { fontUrl } from './fonts';
 import { logoUrl } from './branding';
 import { attachmentUrl } from './attachments';
@@ -63,7 +63,7 @@ export function publicationDto(row: Publication & { attachments?: PublicationAtt
   };
 }
 
-export function projectDto(row: Project) {
+export function projectDto(row: Project & { coverMedia?: MediaAsset | null }) {
   return {
     id: row.id,
     reference: row.reference,
@@ -81,10 +81,28 @@ export function projectDto(row: Project) {
     status: row.status,
     descriptionEn: row.descriptionEn,
     descriptionDv: row.descriptionDv,
+    coverMediaId: row.coverMediaId ?? null,
+    coverImageUrl: row.coverMedia ? mediaUrl(row.coverMedia.file) : null,
+    coverImageAlt: row.coverMedia?.altText || row.coverMedia?.title || '',
   };
 }
 
-export function milestoneDto(row: Milestone) {
+export function milestoneImageDto(row: MilestoneImage & { mediaAsset: MediaAsset }) {
+  return {
+    id: row.id,
+    milestoneId: row.milestoneId,
+    mediaAssetId: row.mediaAssetId,
+    url: mediaUrl(row.mediaAsset.file),
+    mimeType: row.mediaAsset.mimeType,
+    title: row.mediaAsset.title,
+    altText: row.altText || row.mediaAsset.altText || row.mediaAsset.title,
+    captionEn: row.captionEn,
+    captionDv: row.captionDv,
+    sortOrder: row.sortOrder,
+  };
+}
+
+export function milestoneDto(row: Milestone & { images?: (MilestoneImage & { mediaAsset: MediaAsset })[] }) {
   return {
     id: row.id,
     projectId: row.projectId,
@@ -93,6 +111,7 @@ export function milestoneDto(row: Milestone) {
     status: row.status,
     dueDate: toDateString(row.dueDate),
     sortOrder: row.sortOrder,
+    images: (row.images ?? []).map(milestoneImageDto),
   };
 }
 
@@ -496,7 +515,7 @@ export function personDto(row: Person & { appointments?: (Appointment & { term?:
   };
 }
 
-export function committeeDto(row: Committee & { members?: (CommitteeMembership & { person: Person })[] }) {
+export function committeeDto(row: Committee & { members?: (CommitteeMembership & { person: Person | null })[] }) {
   return {
     id: row.id,
     nameEn: row.nameEn,
@@ -506,16 +525,24 @@ export function committeeDto(row: Committee & { members?: (CommitteeMembership &
     establishedDate: toDateString(row.establishedDate),
     isActive: row.isActive,
     sortOrder: row.sortOrder,
-    members: (row.members ?? []).map((m) => ({
-      id: m.id,
-      personId: m.personId,
-      personNameEn: m.person.nameEn,
-      personNameDv: m.person.nameDv,
-      role: m.role,
-      startDate: toDateString(m.startDate),
-      endDate: toDateString(m.endDate),
-      sortOrder: m.sortOrder,
-    })),
+    members: (row.members ?? []).map((m) => {
+      const external = !m.personId || !m.person;
+      return {
+        id: m.id,
+        personId: m.personId,
+        personNameEn: external ? m.externalNameEn : m.person?.nameEn ?? '',
+        personNameDv: external ? m.externalNameDv : m.person?.nameDv ?? '',
+        personTitleEn: external ? m.externalTitleEn : m.person?.titleEn ?? '',
+        personTitleDv: external ? m.externalTitleDv : m.person?.titleDv ?? '',
+        organisationEn: external ? m.externalOrganisationEn : '',
+        organisationDv: external ? m.externalOrganisationDv : '',
+        isExternal: external,
+        role: m.role,
+        startDate: toDateString(m.startDate),
+        endDate: toDateString(m.endDate),
+        sortOrder: m.sortOrder,
+      };
+    }),
   };
 }
 

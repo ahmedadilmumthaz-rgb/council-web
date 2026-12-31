@@ -182,7 +182,24 @@ PORT=3001
 DATABASE_URL="postgresql://gazette:replace-with-a-long-random-password@127.0.0.1:5432/gazette?schema=public"
 ADMIN_PASSWORD="a-long-one-time-password-for-the-first-admin-login"
 SESSION_SECRET="generate-with-openssl-rand-hex-32-or-node"
+
+# Public URL used in staff password-reset emails
+APP_URL="https://nellaidhoo.gov.mv"
+
+# SMTP delivery for staff "Forgot password?" reset emails
+SMTP_HOST="smtp.example.com"
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER="no-reply@nellaidhoo.gov.mv"
+SMTP_PASS="smtp-password-or-api-key"
+MAIL_FROM="Nellaidhoo Council CMS <no-reply@nellaidhoo.gov.mv>"
 ```
+
+Staff password reset emails require SMTP. If `SMTP_HOST` is not configured the
+site still runs, but the sign-in "Forgot password?" request returns a
+configuration error and a startup warning is logged. Reset links are
+single-use, expire after 30 minutes by default (`PASSWORD_RESET_TTL_MINUTES`)
+and only SHA-256 token hashes are stored in the database.
 
 Generate the session secret with `openssl rand -hex 32`. The server refuses to
 start in production while `ADMIN_PASSWORD` or `SESSION_SECRET` still starts

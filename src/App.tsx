@@ -30,6 +30,7 @@ import { ServicesPage } from '@/pages/ServicesPage';
 import { ServiceDetailPage } from '@/pages/ServiceDetailPage';
 import { PublicationDetail } from '@/pages/PublicationDetail';
 import { AdminPage } from '@/pages/admin/AdminPage';
+import { ResetPasswordPage } from '@/pages/admin/ResetPasswordPage';
 import { Drawer } from '@/components/Drawer';
 import { LoadingState, ErrorState } from '@/pages/LoadingState';
 import { currentRoute, navigate, routeToPath, type Route } from '@/lib/router';
@@ -71,6 +72,7 @@ function App() {
   const [commentNote, setCommentNote] = useState(false);
 
   const onAdmin = route === 'admin';
+  const onReset = route === 'reset-password';
 
   useEffect(() => {
     // Old hash links (#/announcements/<id>) are moved to clean path URLs so the
@@ -95,7 +97,7 @@ function App() {
   // Page-specific share preview and tab title come from the server so they
   // match exactly what social/messenger crawlers receive.
   useEffect(() => {
-    if (onAdmin || route === 'not-found') {
+    if (onAdmin || onReset || route === 'not-found') {
       applyDocumentMeta(branding);
       return;
     }
@@ -110,7 +112,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [route, onAdmin, branding]);
+  }, [route, onAdmin, onReset, branding]);
 
   useEffect(() => {
     // Settings (fonts + branding + nav) are independent of records.
@@ -148,7 +150,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (onAdmin) return;
+    if (onAdmin || onReset) return;
 
     let cancelled = false;
     setData(null);
@@ -165,11 +167,13 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [onAdmin]);
+  }, [onAdmin, onReset]);
 
   let content: React.ReactNode;
 
-  if (onAdmin) {
+  if (onReset) {
+    content = <ResetPasswordPage />;
+  } else if (onAdmin) {
     content = (
       <AdminPage
         onSettingsChanged={(settings) => {
@@ -220,7 +224,15 @@ function App() {
   } else if (route === 'projects') {
     content = <ProjectsPage projects={data.projects} milestones={data.milestones} />;
   } else if (route === 'about') {
-    content = <AboutPage content={pages.about} />;
+    content = (
+      <AboutPage
+        content={pages.about}
+        people={data.people}
+        committees={data.committees}
+        stats={data.stats}
+        branding={branding}
+      />
+    );
   } else if (route === 'council') {
     content = <CouncilPage people={data.people} />;
   } else if (route === 'structure') {

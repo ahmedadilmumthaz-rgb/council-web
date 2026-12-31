@@ -27,6 +27,7 @@ const EXCLUDED_TABLES = new Set([
   'permissions',
   'role_permissions',
   'audit_logs',
+  'password_reset_tokens',
 ]);
 
 const UPLOAD_DIRS = ['fonts', 'logos', 'media', 'attachments'] as const;

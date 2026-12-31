@@ -8,6 +8,8 @@ export interface PageFieldDef {
   labelVars?: Record<string, string | number>;
   multiline?: boolean;
   rows?: number;
+  /** Special editor: image URL picker/upload or website-page selector. */
+  kind?: 'image' | 'href';
 }
 
 export interface PageSectionDef {
@@ -75,69 +77,144 @@ export const PAGE_SECTIONS: Record<PageName, PageSectionDef[]> = {
       titleKey: 'admin.page.section.aboutHeader',
       fields: [
         { key: 'about.title', labelKey: 'admin.page.field.heading' },
-        { key: 'about.subtitle', labelKey: 'admin.page.field.subheading' },
+        { key: 'about.subtitle', labelKey: 'admin.page.field.subheading', multiline: true, rows: 2 },
+        { key: 'about.councilName', labelKey: 'admin.page.field.councilName' },
       ],
+    },
+    {
+      id: 'layout',
+      titleKey: 'admin.page.section.aboutLayout',
+      fields: [{ key: 'about.sections.config', labelKey: 'admin.page.field.sectionControls' }],
     },
     {
       id: 'intro',
       titleKey: 'admin.page.section.aboutIntro',
       fields: [
-        {
-          key: 'about.p1',
-          labelKey: 'admin.page.field.paragraph',
-          labelVars: { n: 1 },
-          multiline: true,
-          rows: 5,
-        },
-        {
-          key: 'about.p2',
-          labelKey: 'admin.page.field.paragraph',
-          labelVars: { n: 2 },
-          multiline: true,
-          rows: 5,
-        },
+        { key: 'about.intro.title', labelKey: 'admin.page.field.heading' },
+        { key: 'about.intro.image', labelKey: 'admin.page.field.image', kind: 'image' },
+        ...[1, 2, 3, 4].map(
+          (n): PageFieldDef => ({
+            key: `about.intro.p${n}`,
+            labelKey: 'admin.page.field.paragraph',
+            labelVars: { n },
+            multiline: true,
+            rows: 4,
+          })
+        ),
       ],
     },
     {
-      id: 'cards',
-      titleKey: 'admin.page.section.aboutCards',
+      id: 'island',
+      titleKey: 'admin.page.section.aboutIsland',
       fields: [
-        { key: 'about.gazette.title', labelKey: 'admin.page.field.cardTitle', labelVars: { n: 1 } },
-        {
-          key: 'about.gazette.body',
-          labelKey: 'admin.page.field.cardBody',
-          labelVars: { n: 1 },
-          multiline: true,
-          rows: 3,
-        },
-        { key: 'about.works.title', labelKey: 'admin.page.field.cardTitle', labelVars: { n: 2 } },
-        {
-          key: 'about.works.body',
-          labelKey: 'admin.page.field.cardBody',
-          labelVars: { n: 2 },
-          multiline: true,
-          rows: 3,
-        },
-        { key: 'about.honest.title', labelKey: 'admin.page.field.cardTitle', labelVars: { n: 3 } },
-        {
-          key: 'about.honest.body',
-          labelKey: 'admin.page.field.cardBody',
-          labelVars: { n: 3 },
-          multiline: true,
-          rows: 3,
-        },
+        { key: 'about.island.title', labelKey: 'admin.page.field.heading' },
+        { key: 'about.island.subtitle', labelKey: 'admin.page.field.subheading', multiline: true, rows: 2 },
+        { key: 'about.island.image', labelKey: 'admin.page.field.image', kind: 'image' },
+        ...[1, 2, 3].map(
+          (n): PageFieldDef => ({
+            key: `about.island.p${n}`,
+            labelKey: 'admin.page.field.paragraph',
+            labelVars: { n },
+            multiline: true,
+            rows: 4,
+          })
+        ),
+        { key: 'about.island.statsCta', labelKey: 'admin.page.field.cta' },
       ],
     },
     {
-      id: 'corrections',
-      titleKey: 'admin.page.section.aboutCorrections',
+      id: 'purpose',
+      titleKey: 'admin.page.section.aboutPurpose',
       fields: [
-        {
-          key: 'about.corrections',
-          labelKey: 'admin.page.field.notice',
-          multiline: true,
-          rows: 4,
-        },
+        { key: 'about.purpose.title', labelKey: 'admin.page.field.heading' },
+        { key: 'about.vision.title', labelKey: 'admin.page.field.visionHeading' },
+        { key: 'about.vision.body', labelKey: 'admin.page.field.visionText', multiline: true, rows: 3 },
+        { key: 'about.mission.title', labelKey: 'admin.page.field.missionHeading' },
+        { key: 'about.mission.body', labelKey: 'admin.page.field.missionText', multiline: true, rows: 3 },
+        { key: 'about.values.title', labelKey: 'admin.page.field.valuesHeading' },
+        { key: 'about.values.intro', labelKey: 'admin.page.field.sectionBody', multiline: true, rows: 2 },
+        ...[1, 2, 3, 4].flatMap((n): PageFieldDef[] => [
+          { key: `about.value.${n}.title`, labelKey: 'admin.page.field.valueTitle', labelVars: { n } },
+          {
+            key: `about.value.${n}.body`,
+            labelKey: 'admin.page.field.valueBody',
+            labelVars: { n },
+            multiline: true,
+            rows: 2,
+          },
+        ]),
+      ],
+    },
+    {
+      id: 'responsibilities',
+      titleKey: 'admin.page.section.aboutResponsibilities',
+      fields: [
+        { key: 'about.responsibilities.title', labelKey: 'admin.page.field.heading' },
+        { key: 'about.responsibilities.intro', labelKey: 'admin.page.field.sectionBody', multiline: true, rows: 2 },
+        ...[1, 2, 3, 4, 5, 6].flatMap((n): PageFieldDef[] => [
+          { key: `about.responsibility.${n}.title`, labelKey: 'admin.page.field.responsibilityTitle', labelVars: { n } },
+          {
+            key: `about.responsibility.${n}.body`,
+            labelKey: 'admin.page.field.responsibilityBody',
+            labelVars: { n },
+            multiline: true,
+            rows: 2,
+          },
+        ]),
+      ],
+    },
+    {
+      id: 'council',
+      titleKey: 'admin.page.section.aboutCouncil',
+      fields: [
+        { key: 'about.council.title', labelKey: 'admin.page.field.heading' },
+        { key: 'about.council.body', labelKey: 'admin.page.field.sectionBody', multiline: true, rows: 3 },
+        { key: 'about.council.cta', labelKey: 'admin.page.field.cta' },
+        { key: 'about.council.committeesTitle', labelKey: 'admin.page.field.committeesHeading' },
+        { key: 'about.council.committeesCta', labelKey: 'admin.page.field.cta' },
+        { key: 'about.council.image', labelKey: 'admin.page.field.image', kind: 'image' },
+      ],
+    },
+    {
+      id: 'secretariat',
+      titleKey: 'admin.page.section.aboutSecretariat',
+      fields: [
+        { key: 'about.secretariat.title', labelKey: 'admin.page.field.heading' },
+        { key: 'about.secretariat.body', labelKey: 'admin.page.field.sectionBody', multiline: true, rows: 3 },
+        { key: 'about.secretariat.cta', labelKey: 'admin.page.field.cta' },
+        { key: 'about.secretariat.image', labelKey: 'admin.page.field.image', kind: 'image' },
+      ],
+    },
+    {
+      id: 'commitment',
+      titleKey: 'admin.page.section.aboutCommitment',
+      fields: [
+        { key: 'about.commitment.title', labelKey: 'admin.page.field.heading' },
+        { key: 'about.commitment.body', labelKey: 'admin.page.field.commitmentText', multiline: true, rows: 4 },
+        ...[1, 2, 3, 4].map(
+          (n): PageFieldDef => ({
+            key: `about.commitment.point.${n}`,
+            labelKey: 'admin.page.field.commitmentPoint',
+            labelVars: { n },
+          })
+        ),
+        { key: 'about.commitment.image', labelKey: 'admin.page.field.image', kind: 'image' },
+      ],
+    },
+    {
+      id: 'links',
+      titleKey: 'admin.page.section.aboutLinks',
+      fields: [
+        { key: 'about.links.title', labelKey: 'admin.page.field.heading' },
+        ...[1, 2, 3, 4].flatMap((n): PageFieldDef[] => [
+          { key: `about.link.${n}.label`, labelKey: 'admin.page.field.linkLabel', labelVars: { n } },
+          {
+            key: `about.link.${n}.href`,
+            labelKey: 'admin.page.field.linkTarget',
+            labelVars: { n },
+            kind: 'href',
+          },
+        ]),
       ],
     },
   ],

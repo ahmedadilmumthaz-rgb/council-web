@@ -78,6 +78,7 @@ publicRouter.get('/announcements/:id', async (req, res) => {
 publicRouter.get('/projects', async (_req, res) => {
   const rows = await prisma.project.findMany({
     orderBy: { awardDate: 'desc' },
+    include: { coverMedia: true },
   });
   res.json(rows.map(projectDto));
 });
@@ -85,6 +86,12 @@ publicRouter.get('/projects', async (_req, res) => {
 publicRouter.get('/milestones', async (_req, res) => {
   const rows = await prisma.milestone.findMany({
     orderBy: [{ sortOrder: 'asc' }, { dueDate: 'asc' }],
+    include: {
+      images: {
+        include: { mediaAsset: true },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      },
+    },
   });
   res.json(rows.map(milestoneDto));
 });

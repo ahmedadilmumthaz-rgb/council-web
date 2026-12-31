@@ -5,6 +5,9 @@ import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { after, before, test } from 'node:test';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import pg from 'pg';
 import { unzipSync, strFromU8 } from 'fflate';
 
@@ -20,6 +23,8 @@ maintenance.pathname = '/postgres';
 maintenance.search = '';
 target.pathname = `/${database}`;
 
+const mailOutbox = mkdtempSync(path.join(tmpdir(), 'gazette-smoke-mail-'));
+
 const env = {
   ...process.env,
   DATABASE_URL: target.toString(),
@@ -29,6 +34,12 @@ const env = {
   HOST: '127.0.0.1',
   PORT: String(PORT),
   TRUSTED_ORIGINS: 'https://council.example.gov',
+  APP_URL: 'https://council.example.gov',
+  MAIL_FROM: 'Smoke Council <no-reply@council.example.gov>',
+  MAIL_OUTBOX_DIR: mailOutbox,
+  SMTP_HOST: '',
+  SMTP_USER: '',
+  SMTP_PASS: '',
 };
 
 let server;
@@ -101,6 +112,7 @@ after(async () => {
     server.kill();
     await closed;
   }
+  rmSync(mailOutbox, { recursive: true, force: true });
   // The app connects with an unprivileged role, so DROP ... WITH (FORCE) is not
   // allowed. Retry until the killed server's connections have closed.
   for (let attempt = 0; attempt < 15; attempt += 1) {
@@ -162,6 +174,83 @@ test('admin writes from another origin need TRUSTED_ORIGINS', async () => {
   const link = { platform: 'facebook', url: 'https://facebook.com/nellaidhoo', isEnabled: false, sortOrder: 5 };
   assert.equal((await admin('/admin/social-links', 'POST', link, { Origin: 'https://evil.example' })).status, 403);
   assert.equal((await admin('/admin/social-links', 'POST', link, { Origin: 'https://council.example.gov' })).status, 201);
+});
+
+test('staff password reset by email is single-use, expiring and stored hashed', async () => {
+  const username = 'smoke-reset';
+  const email = 'smoke-reset@example.com';
+  const originalPassword = 'smoke-reset-original-123';
+  const newPassword = 'smoke-reset-new-password-456';
+  const created = await admin('/admin/users', 'POST', { username, password: originalPassword, roleKey: 'VIEWER', email });
+  assert.equal(created.status, 201);
+  assert.equal((await admin('/admin/users', 'POST', { username: 'bad-email-user', password: originalPassword, roleKey: 'VIEWER', email: 'not-an-email' })).status, 400);
+
+  const oldSession = client();
+  assert.equal((await oldSession('/admin/login', 'POST', { username, password: originalPassword })).status, 200);
+  assert.equal((await oldSession('/admin/session')).body.authenticated, true);
+
+  assert.equal((await visitor('/admin/forgot-password', 'POST', { email: 'not-an-email' })).status, 400);
+  const unknown = await visitor('/admin/forgot-password', 'POST', { email: 'nobody@example.com' });
+  assert.equal(unknown.status, 200);
+  const requested = await visitor('/admin/forgot-password', 'POST', { email });
+  assert.equal(requested.status, 200);
+  assert.deepEqual(requested.body, unknown.body);
+  assert.equal(requested.body.ok, true);
+
+  const readMessages = () =>
+    readdirSync(mailOutbox)
+      .map((name) => JSON.parse(readFileSync(path.join(mailOutbox, name), 'utf8')))
+      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  const messages = readMessages();
+  assert.equal(messages.length, 1);
+  const message = messages[0];
+  assert.equal(message.to, email);
+  assert.ok(message.subject.includes('Reset your'));
+  assert.ok(message.text.includes('https://council.example.gov/reset-password?token='));
+  const tokenMatch = /https:\/\/council\.example\.gov\/reset-password\?token=([A-Za-z0-9_-]+)/.exec(message.text);
+  assert.ok(tokenMatch, 'reset email contains a token link');
+  const token = tokenMatch[1];
+
+  // Only the SHA-256 hash is stored, and the token expires in the future.
+  const dbUrl = new URL(target);
+  dbUrl.search = '';
+  const db = new pg.Client({ connectionString: dbUrl.toString() });
+  await db.connect();
+  try {
+    const rows = await db.query('SELECT token_hash, expires_at, used_at FROM password_reset_tokens WHERE user_id = $1', [created.body.id]);
+    assert.equal(rows.rowCount, 1);
+    assert.equal(rows.rows[0].token_hash.length, 64);
+    assert.notEqual(rows.rows[0].token_hash, token);
+    assert.equal(rows.rows[0].used_at, null);
+    assert.ok(rows.rows[0].expires_at);
+
+    // Weak passwords and bad tokens are rejected before the token is consumed.
+    assert.equal((await visitor('/admin/reset-password', 'POST', { token, password: 'short' })).status, 400);
+    assert.equal((await visitor('/admin/reset-password', 'POST', { token: 'not-a-real-token', password: newPassword })).status, 400);
+
+    const reset = await visitor('/admin/reset-password', 'POST', { token, password: newPassword });
+    assert.equal(reset.status, 200);
+    assert.equal(reset.body.ok, true);
+
+    // A used token cannot be replayed.
+    assert.equal((await visitor('/admin/reset-password', 'POST', { token, password: 'another-password-7890' })).status, 400);
+
+    // Existing sessions end because the password hash changed.
+    assert.equal((await oldSession('/admin/session')).body.authenticated, false);
+    assert.equal((await client()('/admin/login', 'POST', { username, password: originalPassword })).status, 401);
+    const newSession = client();
+    assert.equal((await newSession('/admin/login', 'POST', { username, password: newPassword })).status, 200);
+
+    // Expired tokens are rejected.
+    const requestedAgain = await visitor('/admin/forgot-password', 'POST', { email });
+    assert.equal(requestedAgain.status, 200);
+    const second = readMessages().filter((entry) => entry.to === email).at(-1);
+    const secondToken = /token=([A-Za-z0-9_-]+)/.exec(second.text)[1];
+    await db.query("UPDATE password_reset_tokens SET expires_at = TIMESTAMPTZ '2000-01-01 00:00:00+00' WHERE user_id = $1", [created.body.id]);
+    assert.equal((await visitor('/admin/reset-password', 'POST', { token: secondToken, password: 'expired-password-1234' })).status, 400);
+  } finally {
+    await db.end();
+  }
 });
 
 test('site branding saves colours and a share image for link previews', async () => {
@@ -721,6 +810,154 @@ test('link previews show content type + title in the configured share language',
   const draftMeta = await shareMeta(`/reports/${draftRes.body.id}`);
   assert.ok(!JSON.stringify(draftMeta).includes('Secret Draft Report'));
   assert.equal(draftMeta.title, 'Nellaidhoo Council');
+});
+
+test('About page structured sections are editable and validated', async () => {
+  assert.deepEqual((await visitor('/pages')).body.about, {});
+  const values = {
+    'about.intro.p1': { en: 'Custom introduction', dv: 'Custom introduction DV' },
+    'about.sections.config': {
+      en: JSON.stringify({ order: ['purpose', 'intro', 'island'], hidden: ['links'] }),
+      dv: '',
+    },
+    'about.intro.image': { en: '/api/media/test-about.jpg', dv: '' },
+    'about.link.1.href': { en: '/services', dv: '' },
+    'about.value.1.title': { en: 'Honesty', dv: 'Honesty DV' },
+  };
+  const saved = await admin('/admin/pages/about', 'PUT', { values });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.about['about.intro.p1'].en, 'Custom introduction');
+  assert.equal(saved.body.about['about.sections.config'].en, values['about.sections.config'].en);
+  assert.equal(saved.body.about['about.intro.image'].en, '/api/media/test-about.jpg');
+  assert.equal(saved.body.about['about.link.1.href'].en, '/services');
+  // Obsolete policy-page fields from the old About page are no longer accepted.
+  assert.equal((await admin('/admin/pages/about', 'PUT', { values: { 'about.gazette.title': { en: 'x', dv: '' } } })).status, 400);
+  assert.equal((await admin('/admin/pages/about', 'DELETE')).status, 200);
+  assert.deepEqual((await visitor('/pages')).body.about, {});
+});
+
+test('projects have a cover image and milestones have their own images', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const uploadImage = async (name) => {
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(png)], { type: 'image/png' }), name);
+    const res = await admin('/admin/media', 'POST', form);
+    assert.equal(res.status, 201);
+    assert.equal(res.body.kind, 'image');
+    return res.body;
+  };
+  const cover = await uploadImage('project-cover.png');
+  const milestonePhoto1 = await uploadImage('milestone-1.png');
+  const milestonePhoto2 = await uploadImage('milestone-2.png');
+
+  const projectPayload = {
+    reference: 'IMG-PROJECT-1', titleEn: 'Image Project', titleDv: 'Image Project DV', sector: 'education',
+    districtEn: 'Nellaidhoo', districtDv: 'Nellaidhoo DV', contractorEn: 'Contractor', contractorDv: 'Contractor DV',
+    awardAmount: 1000, awardDate: '2026-01-01', dueDate: '2026-12-31', progress: 10, status: 'on_track',
+    descriptionEn: 'Project with images', descriptionDv: 'Project with images DV', coverMediaId: null,
+  };
+  const project = await admin('/admin/projects', 'POST', projectPayload);
+  assert.equal(project.status, 201);
+  assert.equal(project.body.coverMediaId, null);
+  assert.equal(project.body.coverImageUrl, null);
+
+  assert.equal((await admin(`/admin/projects/${project.body.id}`, 'PUT', { ...projectPayload, coverMediaId: '00000000-0000-4000-8000-000000000000' })).status, 400);
+  const withCover = await admin(`/admin/projects/${project.body.id}`, 'PUT', { ...projectPayload, coverMediaId: cover.id });
+  assert.equal(withCover.status, 200);
+  assert.equal(withCover.body.coverMediaId, cover.id);
+  assert.match(withCover.body.coverImageUrl, /^\/api\/media\/med-[0-9a-f]+\.png$/);
+  const publicProjects = (await visitor('/projects')).body;
+  assert.equal(publicProjects.find((row) => row.id === project.body.id).coverImageUrl, withCover.body.coverImageUrl);
+
+  const milestonePayload = {
+    titleEn: 'Design approved', titleDv: 'Design approved DV', status: 'in_progress', dueDate: '2026-03-01', sortOrder: 1,
+  };
+  const milestone = await admin(`/admin/projects/${project.body.id}/milestones`, 'POST', milestonePayload);
+  assert.equal(milestone.status, 201);
+  assert.deepEqual(milestone.body.images, []);
+
+  const added = await admin(`/admin/milestones/${milestone.body.id}/images`, 'POST', {
+    mediaAssetId: milestonePhoto1.id, captionEn: 'Site progress',
+  });
+  assert.equal(added.status, 201);
+  assert.equal(added.body.images.length, 1);
+  assert.equal(added.body.images[0].mediaAssetId, milestonePhoto1.id);
+  assert.equal(added.body.images[0].captionEn, 'Site progress');
+  assert.match(added.body.images[0].url, /^\/api\/media\/med-[0-9a-f]+\.png$/);
+
+  // The same media asset cannot be attached twice to one milestone.
+  assert.equal((await admin(`/admin/milestones/${milestone.body.id}/images`, 'POST', { mediaAssetId: milestonePhoto1.id })).status, 409);
+
+  const addedSecond = await admin(`/admin/milestones/${milestone.body.id}/images`, 'POST', { mediaAssetId: milestonePhoto2.id, altText: 'Second view' });
+  assert.equal(addedSecond.status, 201);
+  assert.equal(addedSecond.body.images.length, 2);
+
+  const updatedImage = await admin(`/admin/milestone-images/${added.body.images[0].id}`, 'PUT', { captionEn: 'Updated caption' });
+  assert.equal(updatedImage.status, 200);
+  assert.equal(updatedImage.body.images.find((image) => image.id === added.body.images[0].id).captionEn, 'Updated caption');
+
+  const publicMilestones = (await visitor('/milestones')).body;
+  const pubMilestone = publicMilestones.find((row) => row.id === milestone.body.id);
+  assert.equal(pubMilestone.images.length, 2);
+  assert.equal(pubMilestone.images[0].captionEn, 'Updated caption');
+
+  assert.equal((await admin(`/admin/milestone-images/${added.body.images[0].id}`, 'DELETE')).status, 204);
+  const remaining = (await visitor('/milestones')).body.find((row) => row.id === milestone.body.id);
+  assert.equal(remaining.images.length, 1);
+});
+
+test('committee members can come from other institutions without being Council people', async () => {
+  const committee = await admin('/admin/committees', 'POST', {
+    nameEn: 'Joint Committee', nameDv: 'Joint Committee DV', descriptionEn: 'Cross-institution committee', descriptionDv: '',
+    establishedDate: '2026-01-01', isActive: true, sortOrder: 5,
+  });
+  assert.equal(committee.status, 201);
+  const committeeId = committee.body.id;
+
+  // A membership needs either an existing person or external member details.
+  assert.equal((await admin('/admin/committee-members', 'POST', {
+    committeeId, role: 'member', startDate: '2026-01-01', endDate: null, sortOrder: 0,
+  })).status, 400);
+
+  const person = await admin('/admin/people', 'POST', {
+    nameEn: 'Council Rep', nameDv: 'Council Rep DV', titleEn: 'Councillor', titleDv: '', biographyEn: '', biographyDv: '',
+    email: '', phone: '', isActive: true,
+  });
+  assert.equal((await admin('/admin/committee-members', 'POST', {
+    committeeId, personId: person.body.id, role: 'chairperson', startDate: '2026-01-01', endDate: null, sortOrder: 0,
+  })).status, 201);
+
+  const external = await admin('/admin/committee-members', 'POST', {
+    committeeId, personId: null,
+    externalNameEn: 'External Official', externalNameDv: 'External Official DV',
+    externalTitleEn: 'Director', externalTitleDv: 'Director DV',
+    externalOrganisationEn: 'Ministry of Education', externalOrganisationDv: 'Ministry of Education DV',
+    role: 'member', startDate: '2026-01-01', endDate: null, sortOrder: 1,
+  });
+  assert.equal(external.status, 201);
+
+  const adminCommittee = (await admin('/admin/committees')).body.find((row) => row.id === committeeId);
+  assert.equal(adminCommittee.members.length, 2);
+  const externalMember = adminCommittee.members.find((member) => member.id === external.body.id);
+  assert.equal(externalMember.isExternal, true);
+  assert.equal(externalMember.personId, null);
+  assert.equal(externalMember.personNameEn, 'External Official');
+  assert.equal(externalMember.personTitleEn, 'Director');
+  assert.equal(externalMember.organisationEn, 'Ministry of Education');
+
+  const publicCommittee = (await visitor('/committees')).body.find((row) => row.id === committeeId);
+  assert.equal(publicCommittee.members.length, 2);
+  const publicExternal = publicCommittee.members.find((member) => member.id === external.body.id);
+  assert.equal(publicExternal.isExternal, true);
+  assert.equal(publicExternal.organisationEn, 'Ministry of Education');
+
+  // External members are not added to the Council People directory.
+  const people = (await admin('/admin/people')).body;
+  assert.ok(people.some((row) => row.id === person.body.id));
+  assert.ok(!people.some((row) => row.nameEn === 'External Official'));
+
+  assert.equal((await admin(`/admin/committee-members/${external.body.id}`, 'DELETE')).status, 204);
+  assert.equal((await visitor('/committees')).body.find((row) => row.id === committeeId).members.length, 1);
 });
 
 test('backup and restore: content, settings and uploads restore without touching accounts', async () => {

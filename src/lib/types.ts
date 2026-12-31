@@ -101,11 +101,27 @@ export interface Project {
   status: ProjectStatus;
   descriptionEn: string;
   descriptionDv: string;
+  coverMediaId: string | null;
+  coverImageUrl: string | null;
+  coverImageAlt: string;
 }
 
-export type ProjectInput = Omit<Project, 'id'>;
+export type ProjectInput = Omit<Project, 'id' | 'coverImageUrl' | 'coverImageAlt'>;
 
 export type MilestoneStatus = 'complete' | 'in_progress' | 'not_started' | 'delayed';
+
+export interface MilestoneImage {
+  id: string;
+  milestoneId: string;
+  mediaAssetId: string;
+  url: string;
+  mimeType: string;
+  title: string;
+  altText: string;
+  captionEn: string;
+  captionDv: string;
+  sortOrder: number;
+}
 
 export interface Milestone {
   id: string;
@@ -115,9 +131,17 @@ export interface Milestone {
   status: MilestoneStatus;
   dueDate: string | null;
   sortOrder: number;
+  images: MilestoneImage[];
 }
 
-export type MilestoneInput = Omit<Milestone, 'id' | 'projectId'>;
+export type MilestoneInput = Omit<Milestone, 'id' | 'projectId' | 'images'>;
+export interface MilestoneImageInput {
+  mediaAssetId: string;
+  captionEn?: string;
+  captionDv?: string;
+  altText?: string;
+  sortOrder?: number;
+}
 
 export type FontSlot = 'title' | 'subtitle' | 'heading' | 'body' | 'dhivehi';
 
@@ -398,9 +422,14 @@ export interface TermPeriodInput {
 
 export interface CommitteeMember {
   id: string;
-  personId: string;
+  personId: string | null;
   personNameEn: string;
   personNameDv: string;
+  personTitleEn: string;
+  personTitleDv: string;
+  organisationEn: string;
+  organisationDv: string;
+  isExternal: boolean;
   role: CommitteeRole;
   startDate: string;
   endDate: string | null;
@@ -425,7 +454,13 @@ export type CommitteeInput = Omit<Committee, 'id' | 'members'>;
 export type AppointmentInput = Omit<Appointment, 'id' | 'termName'>;
 export type CommitteeMemberInput = {
   committeeId: string;
-  personId: string;
+  personId?: string | null;
+  externalNameEn?: string;
+  externalNameDv?: string;
+  externalTitleEn?: string;
+  externalTitleDv?: string;
+  externalOrganisationEn?: string;
+  externalOrganisationDv?: string;
   role: CommitteeRole;
   startDate: string;
   endDate: string | null;

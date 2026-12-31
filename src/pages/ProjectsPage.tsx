@@ -110,6 +110,14 @@ export function ProjectsPage({
                 aria-expanded={open}
                 className="w-full p-5 text-start sm:p-6"
               >
+                {p.coverImageUrl && (
+                  <img
+                    src={p.coverImageUrl}
+                    alt={p.coverImageAlt}
+                    loading="lazy"
+                    className="mb-5 h-44 w-full rounded-xl object-cover sm:h-56"
+                  />
+                )}
                 <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-ink-400">
                   <span className="rounded-lg bg-ink-50 px-2 py-0.5 text-ink-600">
                     {SECTOR_EMOJI[p.sector]} {t(`sector.${p.sector}`)}
@@ -180,18 +188,41 @@ export function ProjectsPage({
                           <span
                             className={`relative mt-1 h-3.5 w-3.5 shrink-0 rounded-full ring-4 ring-white ${MILESTONE_DOT[m.status]}`}
                           />
-                          <div className="flex flex-1 flex-wrap items-baseline justify-between gap-2">
-                            <div>
-                              <p className="text-sm font-semibold text-ink-900">
-                                {pick(m.titleEn, m.titleDv)}
-                              </p>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                              <div>
+                                <p className="text-sm font-semibold text-ink-900">
+                                  {pick(m.titleEn, m.titleDv)}
+                                </p>
+                                <p className="text-xs text-ink-400">
+                                  {t(`milestoneStatus.${m.status}`)}
+                                </p>
+                              </div>
                               <p className="text-xs text-ink-400">
-                                {t(`milestoneStatus.${m.status}`)}
+                                {formatDate(m.dueDate, lang)}
                               </p>
                             </div>
-                            <p className="text-xs text-ink-400">
-                              {formatDate(m.dueDate, lang)}
-                            </p>
+                            {m.images.length > 0 && (
+                              <div className="mt-3 flex flex-wrap gap-2">
+                                {m.images.map((image) => (
+                                  <a
+                                    key={image.id}
+                                    href={image.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="group/image block overflow-hidden rounded-xl border border-ink-100 bg-white shadow-sm"
+                                    title={pick(image.captionEn, image.captionDv) || image.title}
+                                  >
+                                    <img
+                                      src={image.url}
+                                      alt={image.altText}
+                                      loading="lazy"
+                                      className="h-16 w-24 object-cover transition-transform duration-200 group-hover/image:scale-105"
+                                    />
+                                  </a>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         </li>
                       ))}

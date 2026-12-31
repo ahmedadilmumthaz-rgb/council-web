@@ -235,8 +235,17 @@ export function HomePage({
               <button
                 key={pr.id}
                 onClick={() => navigate('projects')}
-                className="rounded-2xl bg-white/[0.07] p-5 text-start ring-1 ring-white/10 backdrop-blur transition-colors hover:bg-white/[0.12]"
+                className="overflow-hidden rounded-2xl bg-white/[0.07] text-start ring-1 ring-white/10 backdrop-blur transition-colors hover:bg-white/[0.12]"
               >
+                {pr.coverImageUrl && (
+                  <img
+                    src={pr.coverImageUrl}
+                    alt={pr.coverImageAlt}
+                    loading="lazy"
+                    className="h-32 w-full object-cover"
+                  />
+                )}
+                <div className="p-5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm text-primary-200">
                     {SECTOR_EMOJI[pr.sector]} {t(`sector.${pr.sector}`)}
@@ -261,6 +270,7 @@ export function HomePage({
                       style={{ width: `${pr.progress}%` }}
                     />
                   </div>
+                </div>
                 </div>
               </button>
             ))}

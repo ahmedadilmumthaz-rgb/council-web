@@ -45,6 +45,7 @@ import type {
   MediaAsset,
   MediaAssetInput,
   Milestone,
+  MilestoneImageInput,
   MilestoneInput,
   NavItem,
   NavItemInput,
@@ -325,6 +326,18 @@ export const adminApi = {
       body: JSON.stringify({ username, password }),
     }),
 
+  forgotPassword: (email: string) =>
+    request<{ ok: boolean; message: string }>('/api/admin/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+
+  resetPassword: (token: string, password: string) =>
+    request<{ ok: boolean; message: string }>('/api/admin/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ token, password }),
+    }),
+
   logout: () => request<void>('/api/admin/logout', { method: 'POST' }),
 
   users: {
@@ -595,6 +608,17 @@ export const adminApi = {
     update: (id: string, input: MilestoneInput) =>
       request<Milestone>(`/api/admin/milestones/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
     remove: (id: string) => request<void>(`/api/admin/milestones/${id}`, { method: 'DELETE' }),
+    addImage: (milestoneId: string, input: MilestoneImageInput) =>
+      request<Milestone>(`/api/admin/milestones/${milestoneId}/images`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateImage: (imageId: string, input: { captionEn?: string; captionDv?: string; altText?: string; sortOrder?: number }) =>
+      request<Milestone>(`/api/admin/milestone-images/${imageId}`, {
+        method: 'PUT',
+        body: JSON.stringify(input),
+      }),
+    removeImage: (imageId: string) => request<void>(`/api/admin/milestone-images/${imageId}`, { method: 'DELETE' }),
   },
 
   projectUpdates: {
